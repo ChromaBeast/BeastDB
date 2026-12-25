@@ -124,6 +124,20 @@ func Open(root string, eng Engine, key string) (*Archive, error) {
 	return a, nil
 }
 
+// CurrentHistory reads the history a data directory is archiving into, or ""
+// if it has never archived. Offline tools use it; a server has History.
+func CurrentHistory(dataDir string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(dataDir, DirName, currentName))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	var c current
+	if err == nil {
+		err = json.Unmarshal(b, &c)
+	}
+	return c.History, err
+}
+
 // History is the id of the history being written; backups record it.
 func (a *Archive) History() string { return a.cur.History }
 
@@ -194,18 +208,16 @@ func placeSegment(src, dst string) error {
 		}
 		return fmt.Errorf("%s already exists with other content", dst)
 	}
-	if os.Link(src, dst) != nil {
-		in, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		defer in.Close()
-		if err := copySynced(in, dst); err != nil {
-			return err
-		}
+	if os.Link(src, dst) == nil {
+		syncDir(filepath.Dir(dst))
+		return nil
 	}
-	syncDir(filepath.Dir(dst))
-	return nil
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return copySynced(in, dst)
 }
 
 // copySynced writes r to dst through a temporary file, so dst is never partial.
@@ -227,16 +239,14 @@ func copySynced(r io.Reader, dst string) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
+		return err
 	}
-	return err
+	syncDir(filepath.Dir(dst)) // the rename itself must survive a crash
+	return nil
 }
 
 func writeFileSynced(path string, b []byte) error {
-	if err := copySynced(strings.NewReader(string(b)), path); err != nil {
-		return err
-	}
-	syncDir(filepath.Dir(path))
-	return nil
+	return copySynced(strings.NewReader(string(b)), path)
 }
 
 func syncDir(dir string) {

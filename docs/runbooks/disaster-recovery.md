@@ -36,7 +36,7 @@ Only one of the two may be set. The destination can only be set by startup flag,
 
 Start the server with `-wal-archive` (or `BEASTDB_WAL_ARCHIVE=true`) to be able to restore to a chosen moment instead of only to a backup:
 
-- Closed log files are kept in `<data-dir>/wal-archive`. The open one is closed at least every `-wal-archive-interval` (default `5m`).
+- Closed log files are kept in `<data-dir>/wal-archive`. The server tries to close the open one every `-wal-archive-interval` (default `5m`).
 - With `-backup-copy-dir` they are also copied to `<that directory>/wal-archive`. To send them elsewhere, set `-wal-archive-exec /path/to/program`; it runs as `program <file> <history>/<name>`, under the same rules as `-backup-copy-exec`. Keep the `<history>/<name>` path at the destination.
 - Set a backup schedule as well. The server makes one backup to start from, but logs are only deleted once a newer backup covers them, and a restore replays everything since the backup. Logs reach back `-wal-archive-keep` (default `168h`), or to your oldest local backup if that is more recent.
 - Watch the server log for `wal archive:` lines. If archiving fails the log keeps growing until it works again.
@@ -78,7 +78,7 @@ Without `--force` this refuses when `beast.bin` already exists there. With it, i
 
 The bundle is verified before anything is written to the target in both modes.
 
-**To a chosen moment** (for a backup made with `-wal-archive` on): pick the newest backup made before that moment, and add the archive and the time to either form:
+**To a chosen moment** (for a backup made with `-wal-archive` on): pick the newest backup made before that moment whose `wal_history` (in `manifest.json`) has a directory in the archive, and add the archive and the time to either form:
 
 ```bash
 beastctl restore --backup /mnt/share/beastdb/bk-20261225-020000 --new-dir /var/lib/beastdb/restored \
@@ -88,7 +88,8 @@ beastctl restore --backup /mnt/share/beastdb/bk-20261225-020000 --new-dir /var/l
 - Leave out `--to` to go to the end of the archive, or use `--to-lsn` for an exact record.
 - If the source server's disk is readable, use its own `<data-dir>/wal-archive` and add `--wal <data-dir>/beast.wal`, which holds the changes not archived yet. It only reads them.
 - The result never holds a change made after the given time, and can miss up to about a second before it. The command prints the record and time it reached.
-- It refuses if a log is missing or damaged, or if the time is before the backup.
+- It refuses if a log is missing or damaged, or if the time is before the backup. If the time is after the end of the archive it goes to the end, so check the printed time.
+- A restored database starts a new history directory in its archive, and a new first backup. Keep an old history for as long as you keep a backup whose `wal_history` names it.
 - Restoring to undo a mistake? Restore into a new directory, check it, and copy the lost records back, or switch the server to it.
 
 ---
@@ -98,7 +99,7 @@ beastctl restore --backup /mnt/share/beastdb/bk-20261225-020000 --new-dir /var/l
 - **Recovery Time Objective (RTO):**
   Measured restore time from local archive to ready engine is **~15ms to 50ms** on NVMe/SSD storage for medium datasets. Checkpoint WAL replay on first engine start completes in under 100ms.
 - **Recovery Point Objective (RPO):**
-  - **Single Node:** RPO is the time elapsed since the last completed backup bundle. With `-wal-archive` and an off-host copy it is `-wal-archive-interval` plus the time the copy takes.
+  - **Single Node:** RPO is the time elapsed since the last completed backup bundle. With `-wal-archive` and an off-host copy it is `-wal-archive-interval` plus the time the copy takes, as long as copying succeeds.
   - **With Followers:** If the leader experiences permanent hardware loss, the most up-to-date replica has an asynchronous replication lag RPO typically **< 10ms** under normal network conditions.
 
 ---

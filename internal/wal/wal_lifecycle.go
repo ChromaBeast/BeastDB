@@ -26,7 +26,12 @@ func (w *WAL) SetArchiver(fn func(path string, lastLSN uint64) error) {
 }
 
 // HasRecords reports whether anything was appended since the last rotation.
-func (w *WAL) HasRecords() bool { return w.FileSize() > w.headerSize() }
+func (w *WAL) HasRecords() (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	info, err := w.file.Stat()
+	return err == nil && info.Size() > w.headerSize(), err
+}
 
 func (w *WAL) headerSize() int64 {
 	if w.cipher != nil {

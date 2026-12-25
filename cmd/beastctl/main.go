@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -205,6 +206,9 @@ func main() {
 		toLSN := fs.Uint64("to-lsn", 0, "With --wal-archive: stop after this record number")
 		_ = fs.Parse(args)
 		rf, err := parseRollForward(*archiveDir, *liveWAL, *to, *toLSN)
+		if err == nil && *toLSN == 0 && flagSet(fs, "to-lsn") {
+			err = errors.New("--to-lsn must be at least 1")
+		}
 		handleErr(err)
 		if *newDir != "" {
 			if *force || flagSet(fs, "dest") {

@@ -3,6 +3,7 @@ package archive
 import (
 	"context"
 	"errors"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -34,6 +35,9 @@ type Job struct {
 	// Ship copies one file off this host as <history>/<name>; nil keeps the
 	// archive local. It may be called again for a file already copied.
 	Ship func(ctx context.Context, path, name string) error
+	// ShipTo identifies the destination. Logs shipped somewhere else are sent
+	// again when it changes.
+	ShipTo string
 }
 
 // Run works until ctx ends. Failures are logged and retried next time.
@@ -81,7 +85,13 @@ func (j Job) once(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// shippedExt marks a log that was shipped; the file holds the destination.
 const shippedExt = ".shipped"
+
+func (j Job) shipped(s segment) bool {
+	b, err := os.ReadFile(s.path + shippedExt)
+	return err == nil && string(b) == j.ShipTo
+}
 
 func (j Job) ship(ctx context.Context) error {
 	if j.Ship == nil {
@@ -92,19 +102,22 @@ func (j Job) ship(ctx context.Context) error {
 		return err
 	}
 	for _, s := range segs {
-		if _, err := os.Stat(s.path + shippedExt); err == nil {
+		if j.shipped(s) {
 			continue
 		}
 		// The times go first, so a log that has arrived always has them.
-		for _, p := range []string{strings.TrimSuffix(s.path, segmentExt) + timesExt, s.path} {
-			if _, err := os.Stat(p); err != nil {
+		times := strings.TrimSuffix(s.path, segmentExt) + timesExt
+		for _, p := range []string{times, s.path} {
+			if _, err := os.Stat(p); p == times && errors.Is(err, os.ErrNotExist) {
 				continue // times are optional
+			} else if err != nil {
+				return err
 			}
 			if err := j.Ship(ctx, p, j.Archive.History()+"/"+filepath.Base(p)); err != nil {
 				return err // keep order: a later log is useless without this one
 			}
 		}
-		if err := os.WriteFile(s.path+shippedExt, nil, 0o600); err != nil {
+		if err := os.WriteFile(s.path+shippedExt, []byte(j.ShipTo), 0o600); err != nil {
 			return err
 		}
 	}
@@ -135,7 +148,7 @@ func (j Job) prune(bases []Base, now time.Time) error {
 		if s.last > floor {
 			break
 		}
-		if _, err := os.Stat(s.path + shippedExt); err != nil && j.Ship != nil {
+		if j.Ship != nil && !j.shipped(s) {
 			break
 		}
 		if err := os.Remove(s.path); err != nil {
@@ -150,7 +163,7 @@ func (j Job) prune(bases []Base, now time.Time) error {
 // CopyTo returns a Ship that copies into root (a mounted share or second disk),
 // in the same layout as the local archive.
 func CopyTo(root string) func(context.Context, string, string) error {
-	return func(_ context.Context, path, name string) error {
+	return func(ctx context.Context, path, name string) error {
 		dst := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 			return err
@@ -160,6 +173,19 @@ func CopyTo(root string) func(context.Context, string, string) error {
 			return err
 		}
 		defer in.Close()
-		return copySynced(in, dst)
+		return copySynced(ctxReader{ctx, in}, dst)
 	}
+}
+
+// ctxReader stops a copy when its context ends.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }

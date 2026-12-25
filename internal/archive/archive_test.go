@@ -3,8 +3,10 @@ package archive
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -114,6 +116,7 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 	defer shut(t, e, a)
 	var bases []Base
 	down := true
+	var sent []string
 	copyTo := CopyTo(remote)
 	job := Job{
 		Archive: a, Keep: time.Hour, Rotate: e.RotateWAL,
@@ -123,6 +126,7 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 			if down {
 				return errors.New("share offline")
 			}
+			sent = append(sent, filepath.Base(n))
 			return copyTo(ctx, p, n)
 		},
 	}
@@ -136,6 +140,11 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 		t.Fatal(err)
 	}
 	shipped := filepath.Join(remote, a.History())
+	name := func(lsn int, ext string) string { return fmt.Sprintf("%020d%s", lsn, ext) }
+	order := []string{name(5, ".times"), name(5, ".wal"), name(10, ".times"), name(10, ".wal")}
+	if !slices.Equal(sent, order) {
+		t.Fatalf("shipped %v, want %v", sent, order)
+	}
 	count := func(dir string, want int) {
 		t.Helper()
 		if s, err := segments(dir); err != nil || len(s) != want {
@@ -145,6 +154,15 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 	count(shipped, 2)
 	if m, err := marks(shipped); err != nil || len(m) != 2 {
 		t.Fatalf("times not shipped: %v %v", m, err)
+	}
+
+	// A new destination gets everything again.
+	job.ShipTo = "elsewhere"
+	if err := job.once(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sent, append(order, order...)) {
+		t.Fatalf("shipped %v after changing the destination", sent)
 	}
 
 	// A backup inside the window does not make older logs disposable; one that

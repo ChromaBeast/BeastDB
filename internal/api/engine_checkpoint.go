@@ -42,13 +42,22 @@ func (e *Engine) Close() error {
 // Checkpoint flushes all dirty pages to disk, then rotates the WAL file.
 // After a checkpoint, crash recovery only needs to scan the new (empty) WAL.
 // Safe to call periodically (e.g., every N writes or on a timer).
-func (e *Engine) Checkpoint() error {
+func (e *Engine) Checkpoint() error { return e.checkpoint(false) }
+
+// checkpoint is Checkpoint that can skip a log without records, decided under
+// the lock so that two callers cannot rotate the same log twice.
+func (e *Engine) checkpoint(onlyIfRecords bool) error {
 	e.imageMu.Lock() // not while a snapshot is copying the data file
 	defer e.imageMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.failed != nil {
 		return e.failed // never persist a halted engine's in-memory state
+	}
+	if onlyIfRecords {
+		if has, err := e.wal.HasRecords(); err != nil || !has {
+			return err
+		}
 	}
 
 	// Writes are applied in memory only inside a commit group that fsyncs before
@@ -81,10 +90,7 @@ func (e *Engine) SetWALArchiver(fn func(path string, lastLSN uint64) error) {
 // RotateWAL checkpoints if the log holds any records, which closes the log file
 // and hands it to the archiver.
 func (e *Engine) RotateWAL() error {
-	if !e.wal.HasRecords() {
-		return nil
-	}
-	return e.Checkpoint()
+	return e.checkpoint(true)
 }
 
 // persistCheckpointLocked records lsn as the recovery start point in the meta

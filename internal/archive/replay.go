@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ChromaBeast/beastdb/internal/wal"
@@ -85,6 +87,12 @@ func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst s
 		return Reached{}, err
 	}
 
+	// Never append to what an interrupted restore left behind.
+	for _, p := range []string{dst, dst + ".bak"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Reached{}, err
+		}
+	}
 	out, err := wal.OpenWALWithOptions(dst, false, wal.Options{Cipher: c})
 	if err != nil {
 		return Reached{}, err
@@ -129,6 +137,13 @@ func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst s
 			return reached, fmt.Errorf("%s: %w", live, err)
 		}
 	}
+	if limit == ^uint64(0) {
+		// The times of a log are shipped before the log, so they can be there
+		// alone. Say so instead of quietly stopping one log early.
+		if last := lastClosed(dir); last > reached.LSN {
+			return reached, fmt.Errorf("the log ending at record %d is missing (its copy may not have finished); to restore without it, stop at record %d", last, reached.LSN)
+		}
+	}
 	if limit != ^uint64(0) && reached.LSN < limit {
 		return reached, fmt.Errorf("the archive ends at record %d but the requested point is record %d; pass the server's own log too, if you still have it", reached.LSN, limit)
 	}
@@ -138,4 +153,16 @@ func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst s
 		}
 	}
 	return reached, out.Sync()
+}
+
+// lastClosed is the last LSN of the newest closed log that dir has times for.
+func lastClosed(dir string) uint64 {
+	paths, _ := filepath.Glob(filepath.Join(dir, "*"+timesExt))
+	var last uint64
+	for _, p := range paths {
+		if n, err := strconv.ParseUint(strings.TrimSuffix(filepath.Base(p), timesExt), 10, 64); err == nil {
+			last = max(last, n)
+		}
+	}
+	return last
 }

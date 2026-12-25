@@ -145,6 +145,16 @@ func TestRestoreToPointRefusals(t *testing.T) {
 	if err := try(archive.Target{LSN: 41}); err == nil {
 		t.Fatal("a point past the end of the archive was accepted")
 	}
+	newest := filepath.Join(d.arch.Dir(), fmt.Sprintf("%020d.wal", 40))
+	if err := os.Rename(newest, newest+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := try(archive.Target{}); err == nil {
+		t.Fatal("a missing newest log was not reported")
+	}
+	if err := os.Rename(newest+".away", newest); err != nil {
+		t.Fatal(err)
+	}
 	mid := filepath.Join(d.arch.Dir(), fmt.Sprintf("%020d.wal", 30))
 	b, err := os.ReadFile(mid)
 	if err != nil {
@@ -185,9 +195,18 @@ func TestRestoreToPointInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = d.arch.Close()
+	// Left by a restore that was killed; it must not be appended to.
+	if b, err := os.ReadFile(d.wal); err != nil {
+		t.Fatal(err)
+	} else if err := os.WriteFile(d.wal+".restore", b, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	rf := rollForward{archiveDir: d.root, liveWAL: d.wal, target: archive.Target{Time: at30}}
 	if _, err := runRestoreTo(d.bundle, dir, true, "", rf); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(d.wal + ".bak"); !os.IsNotExist(err) {
+		t.Fatalf("the replaced database's old log is still there: %v", err)
 	}
 	r := openArchived(t, dir, api.Options{})
 	if v, ok, err := r.eng.Get(30); err != nil || !ok || string(v) != "payload-30" {
@@ -199,4 +218,23 @@ func TestRestoreToPointInPlace(t *testing.T) {
 	if r.arch.History() == d.arch.History() {
 		t.Fatal("the restored database reuses the old history, whose LSNs it will repeat")
 	}
+}
+
+func TestOfflineBackupCanRollForward(t *testing.T) {
+	dir := t.TempDir()
+	d := openArchived(t, dir, api.Options{})
+	d.put(t, 1, 10)
+	if err := d.eng.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = d.arch.Close()
+	d.bundle = filepath.Join(t.TempDir(), "offline")
+	if err := runBackup(filepath.Join(dir, "beast.bin"), d.wal, d.bundle); err != nil {
+		t.Fatal(err)
+	}
+	r := openArchived(t, dir, api.Options{})
+	r.bundle = d.bundle
+	r.put(t, 11, 20)
+	r.rotate(t)
+	r.restore(t, rollForward{}, 20)
 }

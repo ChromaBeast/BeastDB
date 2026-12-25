@@ -18,7 +18,7 @@ With `-wal-archive` (off by default), a checkpoint hands each closed log file to
 - **Leaving the host.** The open log is closed and archived every `-wal-archive-interval` (default 5 minutes). Files are copied to `-backup-copy-dir`, or handed to the `-wal-archive-exec` program. The existing backup program is not reused for this: it expects a directory, and would break on a file.
 - **Pruning.** Local logs go once they are contained in a backup older than `-wal-archive-keep` (default 7 days), or are older than every local backup, and have been shipped if shipping is on. Copies elsewhere, and directories of past histories, are never deleted.
 
-`beastctl restore` builds one log with the records after the backup's checkpoint and lets the engine's normal crash recovery replay it, so there is no second way of applying records. A gap, a damaged file or a point outside the archive is an error, never a partial restore.
+`beastctl restore` builds one log with the records after the backup's checkpoint and lets the engine's normal crash recovery replay it, so there is no second way of applying records. A gap, a damaged file, a record past the end or a point before the backup is an error, never a partial restore.
 
 ## Alternatives
 
@@ -27,6 +27,7 @@ With `-wal-archive` (off by default), a checkpoint hands each closed log file to
 
 ## Limits
 
-- A lost host can lose up to one interval of writes, plus the time a copy takes.
+- A lost host loses the writes not copied off it yet: up to one interval plus the copy time while shipping works, and everything since the last success while it does not. With no destination set, the archive is lost with the host.
+- A time after the end of the archive is not an error, since the server may simply have been idle. The restore goes to the end and prints the time it reached.
 - Restores need `beastctl` and a stopped or new target. Studio neither starts one nor shows archive status; failures are in the server log.
 - A second history directory for the same database is normal after a restore. Remove old ones by hand once no backup you keep names them.

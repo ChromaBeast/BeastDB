@@ -48,14 +48,24 @@ func startWALArchive(ctx context.Context, engine *api.Engine, backups *backup.Ma
 	job := archive.Job{
 		Archive: a, Interval: cfg.interval, Keep: cfg.keep, Rotate: engine.RotateWAL,
 		Bases: func() ([]archive.Base, error) {
-			infos, err := backup.List(backups.Dir())
+			infos, err := backups.List()
 			if err != nil {
 				return nil, err
 			}
 			var out []archive.Base
 			for _, in := range infos {
 				created, err := time.Parse(time.RFC3339, in.CreatedAt)
-				if err == nil && in.WALHistory == a.History() {
+				if err != nil || in.WALHistory != a.History() {
+					continue
+				}
+				// Logs are deleted because a backup holds their changes, so a
+				// damaged backup must not count. Checked once per process.
+				if in.Verified == nil {
+					if r, err := backups.Verify(in.ID); err == nil {
+						in.Verified = &r
+					}
+				}
+				if in.Verified != nil && in.Verified.OK {
 					out = append(out, archive.Base{LSN: in.LastCheckpointLSN, Created: created})
 				}
 			}
@@ -69,9 +79,11 @@ func startWALArchive(ctx context.Context, engine *api.Engine, backups *backup.Ma
 	where := "this host only"
 	switch {
 	case cfg.exec != "":
+		job.ShipTo = "exec:" + cfg.exec
 		job.Ship = backup.ExecDestination{Program: cfg.exec, Timeout: cfg.execTimeout}.PutFile
 		where = cfg.exec
 	case cfg.copyDir != "":
+		job.ShipTo = "dir:" + cfg.copyDir
 		job.Ship = archive.CopyTo(filepath.Join(cfg.copyDir, archive.DirName))
 		where = cfg.copyDir
 	}

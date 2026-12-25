@@ -97,7 +97,6 @@ func main() {
 
 	ckptCtx, stopCkpt := context.WithCancel(context.Background())
 	defer stopCkpt()
-	engine.StartAutoCheckpoint(ckptCtx, 10*time.Second, int64(*walCheckpointMB)<<20)
 
 	// Settings an admin can change in Studio without a restart; saved values
 	// in runtime-settings.json override the matching flags.
@@ -105,7 +104,6 @@ func main() {
 	if rtErr != nil {
 		log.Printf("Warning: ignoring runtime settings file: %v", rtErr)
 	}
-	runtimeCfg.Subscribe(func(v runtimecfg.Values) { engine.SetCheckpointThreshold(int64(v.WALCheckpointMB) << 20) })
 
 	// Server-managed backups (create, verify, download, optional schedule).
 	backups := backup.NewManager(engine, filepath.Join(*dataDir, "backups"))
@@ -131,6 +129,9 @@ func main() {
 	} else if *walArchiveExec != "" {
 		log.Fatal("FATAL: -wal-archive-exec needs -wal-archive")
 	}
+	// After the archive is set up: a checkpoint before that would discard a log.
+	engine.StartAutoCheckpoint(ckptCtx, 10*time.Second, int64(*walCheckpointMB)<<20)
+	runtimeCfg.Subscribe(func(v runtimecfg.Values) { engine.SetCheckpointThreshold(int64(v.WALCheckpointMB) << 20) })
 	backups.Start(ckptCtx)
 
 	tokenStore := initTokenStore(engine)
