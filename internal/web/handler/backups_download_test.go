@@ -34,8 +34,13 @@ func TestDownloadedEncryptedBackupIsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bundle := filepath.Join(root, info.ID)
+	files, err := backup.Files(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
 	w := httptest.NewRecorder()
-	streamBundle(w, filepath.Join(root, info.ID), info.ID)
+	streamBundle(w, bundle, info.ID, files)
 
 	out := filepath.Join(dir, "downloaded")
 	if err := os.Mkdir(out, 0o700); err != nil {
@@ -66,5 +71,12 @@ func TestDownloadedEncryptedBackupIsComplete(t *testing.T) {
 	}
 	if _, err := crypt.OpenKeyringFile(filepath.Join(out, backup.KeyringName), master); err != nil {
 		t.Fatalf("the download cannot be decrypted: %v", err)
+	}
+
+	if err := os.Remove(filepath.Join(bundle, backup.KeyringName)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Files(bundle); err == nil {
+		t.Fatal("an encrypted backup without its keyring was offered as complete")
 	}
 }

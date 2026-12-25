@@ -115,8 +115,13 @@ func BackupsHandler(sessions *auth.SessionManager, mgr *backup.Manager, al *audi
 				http.Error(w, "Backup not found", http.StatusNotFound)
 				return
 			}
+			files, err := backup.Files(dir)
+			if err != nil {
+				http.Error(w, "Backup is incomplete: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
 			_ = al.Record(actor, audit.ActionBackupDownload, id, "", ip)
-			streamBundle(w, dir, id)
+			streamBundle(w, dir, id, files)
 
 		default:
 			http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
@@ -127,15 +132,12 @@ func BackupsHandler(sessions *auth.SessionManager, mgr *backup.Manager, al *audi
 // streamBundle writes the files of a bundle as an uncompressed tar. Headers
 // are sent before any data, so a failure mid-stream truncates the archive; the
 // client then fails to extract it rather than getting a silently short file.
-func streamBundle(w http.ResponseWriter, dir, id string) {
+func streamBundle(w http.ResponseWriter, dir, id string, files []string) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.tar"`, id))
 	tw := tar.NewWriter(w)
-	for _, name := range backup.BundleFiles {
+	for _, name := range files {
 		f, err := os.Open(filepath.Join(dir, name))
-		if name == backup.KeyringName && errors.Is(err, os.ErrNotExist) {
-			continue // not encrypted
-		}
 		if err != nil {
 			return
 		}

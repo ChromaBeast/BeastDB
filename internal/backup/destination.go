@@ -3,7 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -24,9 +24,26 @@ type Destination interface {
 	Put(ctx context.Context, id, bundleDir string) error
 }
 
-// BundleFiles are the files of a bundle in the order to copy them (the manifest
-// marks a complete one). keyring.json exists only when encrypted.
-var BundleFiles = []string{"data.bin", KeyringName, "manifest.json"}
+// Files lists the files of the bundle in dir in the order to copy them: the
+// manifest last, since it marks a complete bundle. An encrypted bundle without
+// its keyring is an error, because no copy of it could be restored.
+func Files(dir string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("invalid manifest JSON: %w", err)
+	}
+	if !m.Encrypted {
+		return []string{"data.bin", "manifest.json"}, nil
+	}
+	if _, err := os.Stat(filepath.Join(dir, KeyringName)); err != nil {
+		return nil, fmt.Errorf("encrypted backup cannot be restored without its keyring: %w", err)
+	}
+	return []string{"data.bin", KeyringName, "manifest.json"}, nil
+}
 
 // DirDestination copies bundles into a local or mounted directory (an NFS
 // share, a second disk). Each bundle is staged as <id>.partial, checked
@@ -44,6 +61,10 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 	if err := os.MkdirAll(d.Path, 0o750); err != nil {
 		return err
 	}
+	files, err := Files(bundleDir)
+	if err != nil {
+		return err
+	}
 	final := filepath.Join(d.Path, id)
 	if _, err := os.Stat(filepath.Join(final, "manifest.json")); err == nil {
 		return nil // already copied
@@ -54,11 +75,8 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 		return err
 	}
 	fail := func(err error) error { _ = os.RemoveAll(stage); return err }
-	for _, name := range BundleFiles { // manifest.json last: it marks a complete bundle
+	for _, name := range files {
 		if err := copyBundleFile(ctx, filepath.Join(bundleDir, name), filepath.Join(stage, name)); err != nil {
-			if errors.Is(err, os.ErrNotExist) && name == KeyringName {
-				continue
-			}
 			return fail(err)
 		}
 	}
