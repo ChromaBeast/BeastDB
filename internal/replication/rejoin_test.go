@@ -74,7 +74,7 @@ func TestRejoinRefusedWhenNodeHoldsUnreplicatedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	leader.heal()
-	if !waitUntil(t, func() bool { return leader.cluster.Role() == RoleFenced }) {
+	if !waitUntil(t, func() bool { return leader.isFenced() }) {
 		t.Fatal("setup: old leader not fenced")
 	}
 
