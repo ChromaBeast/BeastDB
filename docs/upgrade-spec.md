@@ -7,7 +7,7 @@ Source: review of 2026-11-12. Complements [ROADMAP.md](../ROADMAP.md) and [v1-se
 | Area | Finding | Evidence |
 |---|---|---|
 | Perf | WAL fsyncs inside its mutex on every write; ~4 ms/write | `internal/wal/wal.go` Write |
-| Perf | One global `sync.RWMutex`; scans hold it for the cursor lifetime (since ADR 0008 it is no longer held during `fsync`) | `internal/api/engine_ops.go` Scan |
+| Perf | One global `sync.RWMutex`; scans hold it for the cursor lifetime (since ADR 0008 a commit no longer holds it exclusively during `fsync`) | `internal/api/engine_ops.go` Scan |
 | Perf | Benchmarks are in-process, 1 MB pool, 2k records; no competitor comparison | `docs/benchmarks.md` |
 | Sec | gRPC auth checks token validity only; roles ignored | `internal/api/grpc_auth.go` |
 | Sec | Encryption at rest is opt-in (WP5); off by default, key sources other than a key file are not built | [ADR 0003](adr/0003-encryption-at-rest.md) |

@@ -63,7 +63,8 @@ func openEngine(disk *storage.DiskManager, dbPath, walPath string, poolSize int,
 	}
 	// Write-ahead barrier: no dirty data page may reach the data file before
 	// the WAL records that describe it are durable. Commits already apply pages
-	// after their fsync; this also covers logs opened without fsync per write.
+	// after their fsync, so this is a second guard. Both hold only for a log that
+	// fsyncs; one opened without (crash tests) promises no durability.
 	bpm.SetWALBarrier(w.EnsureDurable)
 
 	if disk.NumPages() == 0 {

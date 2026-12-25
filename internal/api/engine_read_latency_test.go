@@ -26,6 +26,8 @@ func BenchmarkReadDuringWrites(b *testing.B) {
 	}
 	var stop atomic.Bool
 	var wg sync.WaitGroup
+	stopWriters := func() { stop.Store(true); wg.Wait() }
+	defer stopWriters() // before the engine closes, on every path
 	for w := uint64(1); w <= 8; w++ {
 		wg.Add(1)
 		go func() {
@@ -48,8 +50,7 @@ func BenchmarkReadDuringWrites(b *testing.B) {
 		took[i] = time.Since(start)
 	}
 	b.StopTimer()
-	stop.Store(true)
-	wg.Wait()
+	stopWriters()
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	b.ReportMetric(float64(took[len(took)/2].Nanoseconds()), "p50-ns")
 	b.ReportMetric(float64(took[len(took)*99/100].Nanoseconds()), "p99-ns")

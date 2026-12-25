@@ -62,7 +62,9 @@ func (e *Engine) WALPath() string {
 }
 
 // SetReadOnly toggles read-only mode for replica nodes.
-// It returns once no earlier client write is still in flight.
+// SetReadOnly(true) waits for the commit group in progress; once it returns no
+// client write can commit. Writes still queued are refused with
+// ErrReadOnlyReplica.
 func (e *Engine) SetReadOnly(ro bool) {
 	e.commitMu.Lock()
 	defer e.commitMu.Unlock()
