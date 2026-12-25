@@ -76,6 +76,20 @@ func contains(b, sub []byte) bool {
 	return false
 }
 
+// flipByte changes one byte of a file. Overwriting it with a fixed value would
+// change nothing whenever the random ciphertext already holds that value.
+func flipByte(t *testing.T, path string, off int64) {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b[off] ^= 0xFF
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEncryptedWALTornTailVersusTamper(t *testing.T) {
 	c := testWALCipher(t)
 	dir := t.TempDir()
@@ -94,9 +108,7 @@ func TestEncryptedWALTornTailVersusTamper(t *testing.T) {
 	last := filepath.Join(dir, "last.wal")
 	writeLog(t, last, c, 4)
 	info, _ = os.Stat(last)
-	f, _ := os.OpenFile(last, os.O_RDWR, 0)
-	_, _ = f.WriteAt([]byte{0xFF}, info.Size()-5)
-	_ = f.Close()
+	flipByte(t, last, info.Size()-5)
 	if rep, err := ReplayWith(last, c, func(*Record) error { return nil }); err != nil || rep.TotalRecords != 3 || !rep.TornWriteDetected {
 		t.Fatalf("bad last frame: %+v %v", rep, err)
 	}
@@ -104,9 +116,7 @@ func TestEncryptedWALTornTailVersusTamper(t *testing.T) {
 	// Bad tag in an early frame with valid frames after it: tampering.
 	mid := filepath.Join(dir, "mid.wal")
 	writeLog(t, mid, c, 4)
-	f, _ = os.OpenFile(mid, os.O_RDWR, 0)
-	_, _ = f.WriteAt([]byte{0xFF}, encHeaderSize+frameClear+12+3)
-	_ = f.Close()
+	flipByte(t, mid, encHeaderSize+frameClear+12+3)
 	if _, err := ReplayWith(mid, c, func(*Record) error { return nil }); !errors.Is(err, ErrWALTampered) {
 		t.Fatalf("mid-log tamper: want ErrWALTampered, got %v", err)
 	}
@@ -117,7 +127,7 @@ func TestEncryptedWALTornTailVersusTamper(t *testing.T) {
 	// A frame moved to another LSN (clear LSN edited) fails authentication.
 	lsn := filepath.Join(dir, "lsn.wal")
 	writeLog(t, lsn, c, 4)
-	f, _ = os.OpenFile(lsn, os.O_RDWR, 0)
+	f, _ := os.OpenFile(lsn, os.O_RDWR, 0)
 	_, _ = f.WriteAt([]byte{0x63}, encHeaderSize+4) // first frame's LSN byte
 	_ = f.Close()
 	if _, err := ReplayWith(lsn, c, func(*Record) error { return nil }); !errors.Is(err, ErrWALTampered) {
