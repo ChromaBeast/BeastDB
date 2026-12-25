@@ -124,15 +124,18 @@ func BackupsHandler(sessions *auth.SessionManager, mgr *backup.Manager, al *audi
 	})
 }
 
-// streamBundle writes data.bin and manifest.json as an uncompressed tar. Headers
+// streamBundle writes the files of a bundle as an uncompressed tar. Headers
 // are sent before any data, so a failure mid-stream truncates the archive; the
 // client then fails to extract it rather than getting a silently short file.
 func streamBundle(w http.ResponseWriter, dir, id string) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.tar"`, id))
 	tw := tar.NewWriter(w)
-	for _, name := range []string{"manifest.json", "data.bin"} {
+	for _, name := range backup.BundleFiles {
 		f, err := os.Open(filepath.Join(dir, name))
+		if name == backup.KeyringName && errors.Is(err, os.ErrNotExist) {
+			continue // not encrypted
+		}
 		if err != nil {
 			return
 		}

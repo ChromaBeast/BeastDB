@@ -24,8 +24,9 @@ type Destination interface {
 	Put(ctx context.Context, id, bundleDir string) error
 }
 
-// bundleFiles are the files of a bundle; keyring.json exists only when encrypted.
-var bundleFiles = []string{"data.bin", KeyringName, "manifest.json"}
+// BundleFiles are the files of a bundle in the order to copy them (the manifest
+// marks a complete one). keyring.json exists only when encrypted.
+var BundleFiles = []string{"data.bin", KeyringName, "manifest.json"}
 
 // DirDestination copies bundles into a local or mounted directory (an NFS
 // share, a second disk). Each bundle is staged as <id>.partial, checked
@@ -53,7 +54,7 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 		return err
 	}
 	fail := func(err error) error { _ = os.RemoveAll(stage); return err }
-	for _, name := range bundleFiles { // manifest.json last: it marks a complete bundle
+	for _, name := range BundleFiles { // manifest.json last: it marks a complete bundle
 		if err := copyBundleFile(ctx, filepath.Join(bundleDir, name), filepath.Join(stage, name)); err != nil {
 			if errors.Is(err, os.ErrNotExist) && name == KeyringName {
 				continue
