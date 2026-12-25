@@ -1,12 +1,10 @@
 package api
 
 import (
-	"encoding/binary"
 	"errors"
 
 	"github.com/ChromaBeast/beastdb/internal/index"
 	"github.com/ChromaBeast/beastdb/internal/storage"
-	"github.com/ChromaBeast/beastdb/internal/wal"
 )
 
 // MaxRecordSize is the largest value stored inline in a single slotted-page
@@ -32,7 +30,7 @@ func (e *Engine) Put(key uint64, value []byte) error {
 	if len(value) > MaxValueSize {
 		return ErrRecordTooLarge
 	}
-	return e.commit(func() error { return e.putLocked(key, value) })
+	return e.commit(func() error { return e.stagePut(key, value) })
 }
 
 // PutIfAbsent inserts only when key is not already present.
@@ -44,34 +42,15 @@ func (e *Engine) PutIfAbsent(key uint64, value []byte) error {
 		return ErrRecordTooLarge
 	}
 	return e.commit(func() error {
-		_, err := e.tree.Find(key)
-		if err == nil {
-			return ErrRecordExists
-		}
-		if err != index.ErrKeyNotFound {
+		_, found, err := e.stagedOrStored(key, false)
+		if err != nil {
 			return err
 		}
-		return e.putLocked(key, value)
+		if found {
+			return ErrRecordExists
+		}
+		return e.stagePut(key, value)
 	})
-}
-
-func (e *Engine) putLocked(key uint64, value []byte) error {
-	if e.failed != nil {
-		return e.failed
-	}
-	var keyBytes [8]byte
-	binary.LittleEndian.PutUint64(keyBytes[:], key)
-	lsn, err := e.wal.Append(wal.OpPut, keyBytes[:], value)
-	if err != nil {
-		return e.halt(err)
-	}
-	if err := e.applyPutInMemory(key, value); err != nil {
-		return e.halt(err)
-	}
-
-	e.indexValueLocked(key, value)
-	e.queueNotify(lsn, wal.OpPut, keyBytes[:], value)
-	return nil
 }
 
 // Get finds key in B+ Tree and reads tuple bytes from the slotted page.

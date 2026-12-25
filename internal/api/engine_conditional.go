@@ -3,8 +3,6 @@ package api
 import (
 	"bytes"
 	"errors"
-
-	"github.com/ChromaBeast/beastdb/internal/index"
 )
 
 // ErrConditionFailed indicates a write precondition did not hold; nothing was written.
@@ -36,38 +34,23 @@ type KeyCondition struct {
 	Cond Condition
 }
 
-// checkConditionLocked evaluates cond against the current record. Caller holds e.mu.
-func (e *Engine) checkConditionLocked(key uint64, cond Condition) error {
+// checkCondition evaluates cond against the record as the next write of this
+// commit group sees it. Caller is a commit function (see Engine.commit).
+func (e *Engine) checkCondition(key uint64, cond Condition) error {
 	if cond.Kind == CondNone {
 		return nil
 	}
-	rid, err := e.tree.Find(key)
-	if err == index.ErrKeyNotFound {
-		if cond.Kind == CondAbsent {
-			return nil
-		}
-		return ErrConditionFailed
+	if cond.Kind > CondValueEquals {
+		return errors.New("engine: unknown condition kind")
 	}
+	value, found, err := e.stagedOrStored(key, cond.Kind == CondValueEquals)
 	if err != nil {
 		return err
 	}
-	switch cond.Kind {
-	case CondAbsent:
+	if found == (cond.Kind == CondAbsent) || cond.Kind == CondValueEquals && !bytes.Equal(value, cond.Value) {
 		return ErrConditionFailed
-	case CondPresent:
-		return nil
-	case CondValueEquals:
-		cur, err := e.ReadTuple(rid)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(cur, cond.Value) {
-			return ErrConditionFailed
-		}
-		return nil
-	default:
-		return errors.New("engine: unknown condition kind")
 	}
+	return nil
 }
 
 // PutIf writes value only if cond holds for key, atomically with the check.
@@ -79,13 +62,10 @@ func (e *Engine) PutIf(key uint64, value []byte, cond Condition) error {
 		return ErrRecordTooLarge
 	}
 	return e.commit(func() error {
-		if e.failed != nil {
-			return e.failed
-		}
-		if err := e.checkConditionLocked(key, cond); err != nil {
+		if err := e.checkCondition(key, cond); err != nil {
 			return err
 		}
-		return e.putLocked(key, value)
+		return e.stagePut(key, value)
 	})
 }
 
@@ -95,12 +75,9 @@ func (e *Engine) DeleteIf(key uint64, cond Condition) error {
 		return ErrReadOnlyReplica
 	}
 	return e.commit(func() error {
-		if e.failed != nil {
-			return e.failed
-		}
-		if err := e.checkConditionLocked(key, cond); err != nil {
+		if err := e.checkCondition(key, cond); err != nil {
 			return err
 		}
-		return e.deleteLocked(key)
+		return e.stageDelete(key)
 	})
 }

@@ -8,19 +8,12 @@ import (
 // ErrEngineClosed is returned for writes submitted after Close.
 var ErrEngineClosed = errors.New("engine: closed")
 
-// pendingNotify is a commit event held back until its WAL record is fsynced.
-type pendingNotify struct {
-	lsn    uint64
-	opType byte
-	key    []byte
-	value  []byte
-}
-
 type writeReq struct {
-	run  func() error // executes under e.mu: check, WAL append (no fsync), apply
+	run  func() error // checks conditions and stages WAL records (no fsync, no apply)
 	err  error
 	done chan struct{}
-	ok   bool // run appended a WAL record (so it depends on the batch fsync)
+	// The records this write staged: staging.records[first:last].
+	first, last int
 	// replicated marks a write applied from a leader's WAL; only client writes
 	// are refused on a read-only engine.
 	replicated bool
@@ -33,12 +26,19 @@ type writeReq struct {
 // writers queued while the leader was busy, the leader hands the remaining work
 // to a drain goroutine and returns to its caller.
 //
-// A group runs back to back under the exclusive engine lock (appending to the
-// WAL without fsync), issues ONE fsync for the whole group, notifies the
-// replication observer in LSN order, and only then releases the lock and
-// acknowledges the writers. Because the lock is held across the fsync, readers
-// and the observer never see a write before it is durable, exactly as with
-// fsync-per-write; the gain is that N queued writers pay for one fsync.
+// A group goes through three steps (ADR 0008):
+//
+//  1. Stage: under a read lock, check each write's conditions and append its
+//     record to the WAL without fsync. Nothing in memory changes.
+//  2. Sync: ONE fsync for the whole group, with no engine lock held, so
+//     readers carry on during the slow part.
+//  3. Apply: under the exclusive lock, change the pages and indexes and notify
+//     the replication observer in LSN order. Then acknowledge the writers.
+//
+// Readers and the observer never see a write before it is durable, because
+// memory changes only after the fsync. Between steps 1 and 3 the log is ahead
+// of memory; commitMu is held for the whole group so that nothing that relates
+// the two (a checkpoint, a snapshot, SetReadOnly) can run in that window.
 // Only one group runs at a time, so queue order is LSN order.
 type committer struct {
 	mu      sync.Mutex
@@ -49,9 +49,9 @@ type committer struct {
 }
 
 // commit runs fn through the group-commit pipeline and returns once its WAL
-// record (if it wrote one) is durable. fn runs with e.mu held exclusively and
-// must record observer events via e.queueNotify rather than calling the
-// observer directly.
+// record (if it wrote one) is durable and applied. fn runs with e.mu held for
+// reading. It must not change engine state itself: it stages records through
+// e.stage, and reads keys it depends on through e.stagedOrStored.
 func (e *Engine) commit(fn func() error) error { return e.submit(fn, false) }
 
 // commitReplicated is commit for writes replayed from a leader, which must
@@ -144,52 +144,80 @@ func (e *Engine) stopCommitter() {
 }
 
 func (e *Engine) runBatch(batch []*writeReq) {
-	e.mu.Lock()
-	e.pending = e.pending[:0]
-	wrote := false
-	for _, r := range batch {
-		// Checked under e.mu so a client write can never land after
-		// SetReadOnly(true) returns: this is what makes fencing exact.
-		if e.readOnly && !r.replicated {
-			r.err = ErrReadOnlyReplica
-			continue
+	e.commitMu.Lock()
+	e.stageGroup(batch)
+	if len(e.staging.records) > 0 || e.staging.err != nil {
+		var syncErr error
+		if len(e.staging.records) > 0 {
+			syncErr = e.wal.SyncIfEnabled()
 		}
-		before := e.wal.CurrentLSN()
-		r.err = r.run()
-		// A request that appended a WAL record must wait for the group fsync,
-		// even if applying it then failed (the record is still in the log).
-		r.ok = e.wal.CurrentLSN() != before
-		wrote = wrote || r.ok
-	}
-
-	if wrote {
-		if syncErr := e.wal.SyncIfEnabled(); syncErr != nil {
-			// The records may or may not be on disk and memory already reflects
-			// them: fail-stop. Nothing in this group is acknowledged or replicated.
-			herr := e.halt(syncErr)
-			for _, r := range batch {
-				if r.ok {
-					r.err = herr
-				}
-			}
-			e.pending = e.pending[:0]
+		if e.syncHook != nil {
+			e.syncHook()
 		}
+		e.applyGroup(batch, syncErr)
 	}
-	if e.observer != nil {
-		for _, n := range e.pending {
-			e.observer.OnCommit(n.lsn, n.opType, n.key, n.value)
-		}
-	}
-	e.pending = e.pending[:0]
-	e.mu.Unlock()
+	clear(e.staging.records) // do not pin the written values
+	e.staging = stageState{records: e.staging.records[:0]}
+	e.commitMu.Unlock()
 
 	for _, r := range batch {
 		close(r.done)
 	}
 }
 
-// queueNotify records a commit event to be delivered after the group fsync.
-// Caller holds e.mu.
-func (e *Engine) queueNotify(lsn uint64, opType byte, key, value []byte) {
-	e.pending = append(e.pending, pendingNotify{lsn: lsn, opType: opType, key: key, value: value})
+// stageGroup runs every write's checks and appends its records to the WAL.
+// Caller holds commitMu.
+func (e *Engine) stageGroup(batch []*writeReq) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if len(batch) > 1 {
+		e.staging.latest = make(map[uint64]stagedOp, len(batch))
+	}
+	for _, r := range batch {
+		r.first = len(e.staging.records)
+		switch {
+		// Checked under commitMu so a client write can never land after
+		// SetReadOnly(true) returns: this is what makes fencing exact.
+		case e.readOnly && !r.replicated:
+			r.err = ErrReadOnlyReplica
+		case e.failed != nil:
+			r.err = e.failed
+		case e.staging.err != nil:
+			r.err = haltError(e.staging.err)
+		default:
+			r.err = r.run()
+			if e.staging.err != nil {
+				r.err = haltError(e.staging.err)
+			}
+		}
+		r.last = len(e.staging.records)
+	}
+}
+
+// applyGroup applies the staged records once they are durable. Caller holds
+// commitMu.
+func (e *Engine) applyGroup(batch []*writeReq, syncErr error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if syncErr != nil {
+		// The records may or may not be on disk: fail-stop. Nothing in this
+		// group is applied, acknowledged or replicated.
+		_ = e.halt(syncErr)
+	}
+	for _, r := range batch {
+		for i := r.first; i < r.last; i++ {
+			if e.failed == nil {
+				if err := e.applyStaged(&e.staging.records[i]); err != nil {
+					_ = e.halt(err)
+				}
+			}
+			if e.failed != nil {
+				r.err = e.failed
+				break
+			}
+		}
+	}
+	if e.staging.err != nil {
+		_ = e.halt(e.staging.err)
+	}
 }

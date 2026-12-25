@@ -7,7 +7,7 @@ Source: review of 2026-11-12. Complements [ROADMAP.md](../ROADMAP.md) and [v1-se
 | Area | Finding | Evidence |
 |---|---|---|
 | Perf | WAL fsyncs inside its mutex on every write; ~4 ms/write | `internal/wal/wal.go` Write |
-| Perf | One global `sync.RWMutex`; scans hold it for the cursor lifetime | `internal/api/engine_ops.go` Scan |
+| Perf | One global `sync.RWMutex`; scans hold it for the cursor lifetime (since ADR 0008 it is no longer held during `fsync`) | `internal/api/engine_ops.go` Scan |
 | Perf | Benchmarks are in-process, 1 MB pool, 2k records; no competitor comparison | `docs/benchmarks.md` |
 | Sec | gRPC auth checks token validity only; roles ignored | `internal/api/grpc_auth.go` |
 | Sec | Encryption at rest is opt-in (WP5); off by default, key sources other than a key file are not built | [ADR 0003](adr/0003-encryption-at-rest.md) |
@@ -26,7 +26,7 @@ Source: review of 2026-11-12. Complements [ROADMAP.md](../ROADMAP.md) and [v1-se
 
 ## Known limits of what shipped
 
-- Readers and replication are still blocked for the duration of each group's fsync (the engine keeps one global lock). Lifting this needs MVCC or latch coupling.
+- Readers no longer wait for a group's fsync ([ADR 0008](adr/0008-sync-before-apply.md)). They still wait for its short in-memory apply step and for a checkpoint's page flush, because the engine keeps one global lock. Lifting that needs MVCC or latch coupling.
 - Evicted dirty pages go to a non-durable spill file until the next checkpoint, so the spill file grows with the number of distinct pages dirtied since then. Auto-checkpoint bounds it along with the WAL.
 - `LeaderServer.StreamWAL` replays the WAL file from disk and can briefly read a record that is appended but not yet fsynced.
 - `TestEngineSystemWorkloadBenchmark` has a fixed 1000 ops/s floor and is timing-sensitive on a loaded machine.
@@ -34,7 +34,7 @@ Source: review of 2026-11-12. Complements [ROADMAP.md](../ROADMAP.md) and [v1-se
 
 ## Next wave (not started)
 
-KMS and online key rotation, string keys + namespaces, MVCC/latch-coupling to remove the global lock, SDKs (Go/TS/Python), PITR via WAL archive, CDC feed, tamper-evident audit log, Studio expiry field and token-API handler tests.
+KMS and online key rotation, string keys + namespaces, MVCC/latch-coupling to remove what is left of the global lock, SDKs (Go/TS/Python), PITR via WAL archive, CDC feed, tamper-evident audit log, Studio expiry field and token-API handler tests.
 
 ## Studio dashboard design
 
