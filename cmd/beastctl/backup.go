@@ -26,6 +26,7 @@ type BackupManifest struct {
 	FileSize           int64  `json:"file_size"`
 	Encrypted          bool   `json:"encrypted,omitempty"`
 	KeyID              uint16 `json:"key_id,omitempty"`
+	WALHistory         string `json:"wal_history,omitempty"`
 }
 
 // runBackup backs up a plaintext database.

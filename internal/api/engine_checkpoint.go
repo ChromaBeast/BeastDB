@@ -72,6 +72,21 @@ func (e *Engine) Checkpoint() error {
 	return nil
 }
 
+// SetWALArchiver registers fn to keep each log file before a checkpoint
+// replaces it; see wal.WAL.SetArchiver.
+func (e *Engine) SetWALArchiver(fn func(path string, lastLSN uint64) error) {
+	e.wal.SetArchiver(fn)
+}
+
+// RotateWAL checkpoints if the log holds any records, which closes the log file
+// and hands it to the archiver.
+func (e *Engine) RotateWAL() error {
+	if !e.wal.HasRecords() {
+		return nil
+	}
+	return e.Checkpoint()
+}
+
 // persistCheckpointLocked records lsn as the recovery start point in the meta
 // page and installs every page, meta included, in the data file as one atomic
 // checkpoint. Recovery redoes the WAL after lsn on exactly this image.

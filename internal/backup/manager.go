@@ -35,8 +35,9 @@ type Status struct {
 // Manager owns the backup directory, serialises backups and runs the optional
 // schedule.
 type Manager struct {
-	root string
-	eng  Snapshotter
+	root    string
+	eng     Snapshotter
+	history string // see Manifest.WALHistory
 
 	run     sync.Mutex // held while a backup is being created
 	copyMu  sync.Mutex // one off-host copy at a time
@@ -65,7 +66,7 @@ func (m *Manager) Create(kind, actor string) (Info, error) {
 		return Info{}, ErrBusy
 	}
 	defer m.run.Unlock()
-	info, err := Create(m.eng, m.root, kind, actor)
+	info, err := create(m.eng, m.root, Manifest{Kind: kind, CreatedBy: actor, WALHistory: m.history})
 	if err != nil {
 		return Info{}, err
 	}
@@ -74,6 +75,10 @@ func (m *Manager) Create(kind, actor string) (Info, error) {
 	}
 	return info, nil
 }
+
+// SetWALHistory records which archived logs follow the backups made from now
+// on. Call before Start.
+func (m *Manager) SetWALHistory(history string) { m.history = history }
 
 // SetDestination sets where finished backups are also copied. Call before
 // Start; nil means local only.

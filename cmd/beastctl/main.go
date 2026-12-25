@@ -21,7 +21,7 @@ func printUsage() {
 	fmt.Println("  seed               Seed database with fixture data and display partition stats")
 	fmt.Println("  backup             Create an atomic physical database backup bundle with checksum")
 	fmt.Println("  verify             Validate manifest and checksums of a backup bundle")
-	fmt.Println("  restore            Restore a bundle: --new-dir <dir> into a fresh data directory (never overwrites), or --dest <dir> [--force]")
+	fmt.Println("  restore            Restore a bundle: --new-dir <dir> into a fresh data directory (never overwrites), or --dest <dir> [--force]; add --wal-archive <dir> --to <time> to restore to a point in time")
 	fmt.Println("  keygen             Write a new random master key file for encryption at rest")
 	fmt.Println("  encrypt            Convert a stopped plaintext database to encrypted (--key-file)")
 	fmt.Println("  decrypt            Convert a stopped encrypted database back to plaintext (--key-file)")
@@ -199,16 +199,22 @@ func main() {
 		force := fs.Bool("force", false, "Overwrite existing files in destination directory")
 		keyFile := fs.String("key-file", "", "Master key file (required for an encrypted bundle)")
 		newDir := fs.String("new-dir", "", "Restore into this NEW data directory instead of --dest: it must not exist (or be empty); never overwrites, verifies first, installs only a database that opened cleanly")
+		archiveDir := fs.String("wal-archive", "", "Roll the backup forward with the logs in this WAL archive (<data-dir>/wal-archive or its copy)")
+		liveWAL := fs.String("wal", "", "With --wal-archive: the source server's own beast.wal, for the latest changes not archived yet")
+		to := fs.String("to", "", "With --wal-archive: stop at this time, e.g. 2026-12-25T14:03:00+05:30 (default: the end of the archive)")
+		toLSN := fs.Uint64("to-lsn", 0, "With --wal-archive: stop after this record number")
 		_ = fs.Parse(args)
+		rf, err := parseRollForward(*archiveDir, *liveWAL, *to, *toLSN)
+		handleErr(err)
 		if *newDir != "" {
 			if *force || flagSet(fs, "dest") {
 				fmt.Println("Error: --new-dir cannot be combined with --dest or --force.")
 				os.Exit(1)
 			}
-			handleErr(runRestoreNew(*backupDir, *newDir, *keyFile))
+			handleErr(runRestoreNewTo(*backupDir, *newDir, *keyFile, rf))
 			break
 		}
-		_, err := runRestoreKey(*backupDir, *dest, *force, *keyFile)
+		_, err = runRestoreTo(*backupDir, *dest, *force, *keyFile, rf)
 		handleErr(err)
 
 	case "rejoin":

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ChromaBeast/beastdb/internal/api"
+	"github.com/ChromaBeast/beastdb/internal/archive"
 	"github.com/ChromaBeast/beastdb/internal/backup"
 	"github.com/ChromaBeast/beastdb/internal/crypt"
 	"github.com/ChromaBeast/beastdb/internal/logbuf"
@@ -53,6 +54,10 @@ func main() {
 	copyDir := flag.String("backup-copy-dir", getEnv("BEASTDB_BACKUP_COPY_DIR", ""), "Also copy each finished backup into this directory (a mounted share or second disk)")
 	copyExec := flag.String("backup-copy-exec", getEnv("BEASTDB_BACKUP_COPY_EXEC", ""), "Program run as `program <bundle-dir> <backup-id>` after each backup to ship it off this host (aws, rclone, scp wrapper); it holds any credentials")
 	copyTimeout := flag.Duration("backup-copy-timeout", 30*time.Minute, "Time limit for -backup-copy-exec")
+	walArchive := flag.Bool("wal-archive", getEnv("BEASTDB_WAL_ARCHIVE", "") == "true", "Keep closed WAL files in <data-dir>/wal-archive so a backup can be restored to a chosen time (see docs/runbooks/disaster-recovery.md)")
+	walArchiveInterval := flag.Duration("wal-archive-interval", getEnvDuration("BEASTDB_WAL_ARCHIVE_INTERVAL", 5*time.Minute), "With -wal-archive: close and archive the open WAL file at least this often")
+	walArchiveKeep := flag.Duration("wal-archive-keep", getEnvDuration("BEASTDB_WAL_ARCHIVE_KEEP", 7*24*time.Hour), "With -wal-archive: how far back a restore must be able to reach; older local files are deleted once a backup covers them")
+	walArchiveExec := flag.String("wal-archive-exec", getEnv("BEASTDB_WAL_ARCHIVE_EXEC", ""), "With -wal-archive: program run as `program <file> <history>/<name>` to ship each archived WAL file off this host (-backup-copy-dir copies them there without it)")
 	flag.Parse()
 
 	keySpec, err := crypt.SpecFromParts(*encKeyFile, *encKeyEnv, *encKeyCmd)
@@ -116,6 +121,16 @@ func main() {
 		backups.SetOffsite(v.BackupOffsite == 1)
 		backups.Configure(time.Duration(v.BackupIntervalMinutes)*time.Minute, v.BackupKeep)
 	})
+	if *walArchive {
+		if err := startWALArchive(ckptCtx, engine, backups, walArchiveConfig{
+			root: filepath.Join(*dataDir, archive.DirName), interval: *walArchiveInterval, keep: *walArchiveKeep,
+			copyDir: *copyDir, exec: *walArchiveExec, execTimeout: *copyTimeout,
+		}); err != nil {
+			log.Fatalf("FATAL: %v", err)
+		}
+	} else if *walArchiveExec != "" {
+		log.Fatal("FATAL: -wal-archive-exec needs -wal-archive")
+	}
 	backups.Start(ckptCtx)
 
 	tokenStore := initTokenStore(engine)

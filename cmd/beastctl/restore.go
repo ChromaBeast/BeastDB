@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ChromaBeast/beastdb/internal/api"
+	"github.com/ChromaBeast/beastdb/internal/archive"
 	"github.com/ChromaBeast/beastdb/internal/crypt"
 	"github.com/ChromaBeast/beastdb/internal/storage"
 )
@@ -20,6 +21,7 @@ type RestoreResult struct {
 	DestDB      string
 	DestWAL     string
 	RecordCount int
+	Reached     *archive.Reached // nil when only the backup was restored
 }
 
 func runRestore(backupDir, destDir string, force bool) (*RestoreResult, error) {
@@ -27,16 +29,21 @@ func runRestore(backupDir, destDir string, force bool) (*RestoreResult, error) {
 }
 
 func runRestoreKey(backupDir, destDir string, force bool, keyFile string) (*RestoreResult, error) {
-	res, err := restoreInto(backupDir, destDir, force, keyFile)
+	return runRestoreTo(backupDir, destDir, force, keyFile, rollForward{})
+}
+
+func runRestoreTo(backupDir, destDir string, force bool, keyFile string, rf rollForward) (*RestoreResult, error) {
+	res, err := restoreInto(backupDir, destDir, force, keyFile, rf)
 	if err != nil {
 		return nil, err
 	}
+	printReached(res.Reached)
 	fmt.Printf("Restore completed successfully in %v:\n  Destination DB: %s\n  Records loaded: %d\n", res.Duration, res.DestDB, res.RecordCount)
 	return res, nil
 }
 
 // restoreInto does the work of runRestoreKey without printing a summary.
-func restoreInto(backupDir, destDir string, force bool, keyFile string) (*RestoreResult, error) {
+func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollForward) (*RestoreResult, error) {
 	if backupDir == "" {
 		return nil, errors.New("backup directory is required (--backup)")
 	}
@@ -76,6 +83,15 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string) (*Restor
 		return nil, fmt.Errorf("failed to create destination dir: %w", err)
 	}
 
+	// Build the log to replay first: it can fail, and with --dest it may read the
+	// very log that is about to be replaced.
+	newWAL := destWAL + ".restore"
+	defer os.Remove(newWAL)
+	reached, err := rf.build(backupDir, manifest, keyFile, newWAL)
+	if err != nil {
+		return nil, fmt.Errorf("roll forward: %w", err)
+	}
+
 	// 3. Copy data.bin to destDB
 	srcPath := filepath.Join(backupDir, "data.bin")
 	src, err := os.Open(srcPath)
@@ -97,7 +113,15 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string) (*Restor
 		return nil, err
 	}
 
-	_ = os.Remove(destWAL)
+	// The archived generation goes too: the engine falls back to it for its LSN.
+	for _, p := range []string{destWAL, destWAL + ".bak"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("remove the replaced log: %w", err)
+		}
+	}
+	if err := archive.ForgetCurrent(destDir); err != nil {
+		return nil, err
+	}
 	// A journal left by the previous database (e.g. a crash mid-checkpoint)
 	// belongs to that database; applied to the restored file it would corrupt it.
 	if err := os.Remove(storage.JournalPath(destDB)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -120,12 +144,21 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string) (*Restor
 		}
 	}
 
+	if reached != nil {
+		if err := os.Rename(newWAL, destWAL); err != nil {
+			return nil, err
+		}
+	}
+
 	// 4. Verify that restored database can be opened cleanly by engine
 	engine, err := api.NewEngineWithOptions(destDB, destWAL, 20, api.Options{KeyFile: keyFile})
 	if err != nil {
 		return nil, fmt.Errorf("failed opening restored database with engine: %w", err)
 	}
 	defer engine.Close()
+	if reached != nil && engine.CurrentLSN() != reached.LSN {
+		return nil, fmt.Errorf("restored database ends at record %d, expected %d", engine.CurrentLSN(), reached.LSN)
+	}
 
 	cursor, err := engine.Scan(0, ^uint64(0))
 	recordCount := 0
@@ -147,6 +180,7 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string) (*Restor
 		DestDB:      destDB,
 		DestWAL:     destWAL,
 		RecordCount: recordCount,
+		Reached:     reached,
 	}, nil
 }
 
