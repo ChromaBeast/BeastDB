@@ -389,3 +389,18 @@ func TestGRPCUniqueIndex(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A scan opened while the index was ready must not carry on after it fails.
+func TestIndexScanStopsWhenItsIndexFails(t *testing.T) {
+	e, key := uniqueFixture(t, t.TempDir())
+	defer e.Close()
+	mustOK(t, e.BatchWrite([]BatchOperation{put(key(1), "a"), put(key(2), "b")}))
+	sc, err := e.NewIndexScan(IndexFilter{Index: "by-email", Eq: str("a")}, 0, ^uint64(0))
+	mustOK(t, err)
+	e.mu.RLock()
+	e.idx.byName["by-email"].fail(key(1), key(2))
+	e.mu.RUnlock()
+	if _, _, err := sc.Next(10, 1<<20); !errors.Is(err, ErrIndexFailed) {
+		t.Fatalf("next: %v", err)
+	}
+}

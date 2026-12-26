@@ -241,7 +241,11 @@ func (e *Engine) buildIndex(li *liveIndex) {
 
 // finishBuild publishes a completed scan. A unique index is judged here, once
 // every record has been seen, so duplicates removed during the build do not count.
+// commitMu keeps a commit group from being between stage and apply, where a
+// staged delete of a duplicate would not be visible yet.
 func (e *Engine) finishBuild(li *liveIndex) {
+	e.commitMu.Lock()
+	defer e.commitMu.Unlock()
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	if li.def.Unique {

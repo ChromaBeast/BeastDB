@@ -107,6 +107,13 @@ func (s *IndexScan) Next(maxItems, maxBytes int) (items []KeyValue, more bool, e
 	if li == nil {
 		return nil, false, ErrIndexNotFound
 	}
+	// The index can fail, or be replaced under the same name, between chunks.
+	switch li.state.Load() {
+	case stateBuilding:
+		return nil, false, ErrIndexBuilding
+	case stateFailed:
+		return nil, false, ErrIndexFailed
+	}
 	size := 0
 	for s.pos < len(s.keys) && len(items) < maxItems && (len(items) == 0 || size < maxBytes) {
 		k := s.keys[s.pos]

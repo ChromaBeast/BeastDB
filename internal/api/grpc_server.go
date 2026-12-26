@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net"
+	"sync"
+	"time"
 
 	beastv1 "github.com/ChromaBeast/beastdb/api/proto"
 	"google.golang.org/grpc"
@@ -15,14 +17,23 @@ type GRPCServer struct {
 	beastv1.UnimplementedBeastDBServiceServer
 	engine     *Engine
 	grpcServer *grpc.Server
+
+	// stopping is cancelled by GracefulStop to end open watches.
+	stopping     context.Context
+	beginStop    context.CancelFunc
+	watchGate    sync.Mutex // orders watch admission against GracefulStop
+	servedWatch  bool       // guarded by watchGate
+	drainTimeout time.Duration
 }
 
 // NewGRPCServer initializes a new gRPC service wrapping the engine.
 func NewGRPCServer(engine *Engine, opts ...grpc.ServerOption) *GRPCServer {
 	s := &GRPCServer{
-		engine:     engine,
-		grpcServer: grpc.NewServer(opts...),
+		engine:       engine,
+		grpcServer:   grpc.NewServer(opts...),
+		drainTimeout: watchDrainTimeout,
 	}
+	s.stopping, s.beginStop = context.WithCancel(context.Background())
 	beastv1.RegisterBeastDBServiceServer(s.grpcServer, s)
 	return s
 }
@@ -32,8 +43,19 @@ func (s *GRPCServer) Serve(lis net.Listener) error {
 	return s.grpcServer.Serve(lis)
 }
 
-// GracefulStop shuts down the gRPC server gracefully.
+// GracefulStop shuts down the gRPC server gracefully. Open watches are ended
+// with UNAVAILABLE. A watcher that has stopped reading can keep its connection
+// from draining, so a server that has served a Watch is stopped hard if it has
+// not drained within watchDrainTimeout.
 func (s *GRPCServer) GracefulStop() {
+	s.watchGate.Lock()
+	s.beginStop()
+	served := s.servedWatch
+	s.watchGate.Unlock()
+	if served {
+		t := time.AfterFunc(s.drainTimeout, s.grpcServer.Stop)
+		defer t.Stop()
+	}
 	s.grpcServer.GracefulStop()
 }
 
@@ -226,4 +248,16 @@ func conditionFromProto(c *beastv1.Condition) (Condition, error) {
 	default:
 		return Condition{}, status.Errorf(codes.InvalidArgument, "unsupported condition kind: %v", c.Kind)
 	}
+}
+
+// admitWatch records that a watch is being served, or refuses it because the
+// server is stopping. A watch admitted here is one GracefulStop knows about.
+func (s *GRPCServer) admitWatch() bool {
+	s.watchGate.Lock()
+	defer s.watchGate.Unlock()
+	if s.stopping.Err() != nil {
+		return false
+	}
+	s.servedWatch = true
+	return true
 }

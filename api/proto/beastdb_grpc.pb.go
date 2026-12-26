@@ -30,6 +30,7 @@ const (
 	BeastDBService_CreateIndex_FullMethodName      = "/beastdb.v1.BeastDBService/CreateIndex"
 	BeastDBService_ListIndexes_FullMethodName      = "/beastdb.v1.BeastDBService/ListIndexes"
 	BeastDBService_DropIndex_FullMethodName        = "/beastdb.v1.BeastDBService/DropIndex"
+	BeastDBService_Watch_FullMethodName            = "/beastdb.v1.BeastDBService/Watch"
 )
 
 // BeastDBServiceClient is the client API for BeastDBService service.
@@ -52,6 +53,8 @@ type BeastDBServiceClient interface {
 	CreateIndex(ctx context.Context, in *CreateIndexRequest, opts ...grpc.CallOption) (*CreateIndexResponse, error)
 	ListIndexes(ctx context.Context, in *ListIndexesRequest, opts ...grpc.CallOption) (*ListIndexesResponse, error)
 	DropIndex(ctx context.Context, in *DropIndexRequest, opts ...grpc.CallOption) (*DropIndexResponse, error)
+	// Change feed of committed writes (docs/adr/0010-change-feed.md).
+	Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEvent], error)
 }
 
 type beastDBServiceClient struct {
@@ -181,6 +184,25 @@ func (c *beastDBServiceClient) DropIndex(ctx context.Context, in *DropIndexReque
 	return out, nil
 }
 
+func (c *beastDBServiceClient) Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &BeastDBService_ServiceDesc.Streams[1], BeastDBService_Watch_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRequest, WatchEvent]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type BeastDBService_WatchClient = grpc.ServerStreamingClient[WatchEvent]
+
 // BeastDBServiceServer is the server API for BeastDBService service.
 // All implementations must embed UnimplementedBeastDBServiceServer
 // for forward compatibility.
@@ -201,6 +223,8 @@ type BeastDBServiceServer interface {
 	CreateIndex(context.Context, *CreateIndexRequest) (*CreateIndexResponse, error)
 	ListIndexes(context.Context, *ListIndexesRequest) (*ListIndexesResponse, error)
 	DropIndex(context.Context, *DropIndexRequest) (*DropIndexResponse, error)
+	// Change feed of committed writes (docs/adr/0010-change-feed.md).
+	Watch(*WatchRequest, grpc.ServerStreamingServer[WatchEvent]) error
 	mustEmbedUnimplementedBeastDBServiceServer()
 }
 
@@ -243,6 +267,9 @@ func (UnimplementedBeastDBServiceServer) ListIndexes(context.Context, *ListIndex
 }
 func (UnimplementedBeastDBServiceServer) DropIndex(context.Context, *DropIndexRequest) (*DropIndexResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DropIndex not implemented")
+}
+func (UnimplementedBeastDBServiceServer) Watch(*WatchRequest, grpc.ServerStreamingServer[WatchEvent]) error {
+	return status.Error(codes.Unimplemented, "method Watch not implemented")
 }
 func (UnimplementedBeastDBServiceServer) mustEmbedUnimplementedBeastDBServiceServer() {}
 func (UnimplementedBeastDBServiceServer) testEmbeddedByValue()                        {}
@@ -456,6 +483,17 @@ func _BeastDBService_DropIndex_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BeastDBService_Watch_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(BeastDBServiceServer).Watch(m, &grpc.GenericServerStream[WatchRequest, WatchEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type BeastDBService_WatchServer = grpc.ServerStreamingServer[WatchEvent]
+
 // BeastDBService_ServiceDesc is the grpc.ServiceDesc for BeastDBService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -508,6 +546,11 @@ var BeastDBService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "Scan",
 			Handler:       _BeastDBService_Scan_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "Watch",
+			Handler:       _BeastDBService_Watch_Handler,
 			ServerStreams: true,
 		},
 	},
