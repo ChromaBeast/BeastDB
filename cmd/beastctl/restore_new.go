@@ -27,6 +27,10 @@ func flagSet(fs *flag.FlagSet, name string) bool {
 // database has been verified, opened by the engine and scanned. A failure at
 // any step leaves the target as it was.
 func runRestoreNew(backupDir, newDir, keyFile string) error {
+	return runRestoreNewTo(backupDir, newDir, keyFile, rollForward{})
+}
+
+func runRestoreNewTo(backupDir, newDir, keyFile string, rf rollForward) error {
 	if backupDir == "" || newDir == "" {
 		return errors.New("--backup and --new-dir are required")
 	}
@@ -54,7 +58,7 @@ func runRestoreNew(backupDir, newDir, keyFile string) error {
 	}
 	defer os.RemoveAll(stage) // gone after the rename; cleans up after any failure
 
-	res, err := restoreInto(bundle, stage, false, keyFile)
+	res, err := restoreInto(bundle, stage, false, keyFile, rf)
 	if err != nil {
 		return err
 	}
@@ -68,6 +72,7 @@ func runRestoreNew(backupDir, newDir, keyFile string) error {
 	if err := os.Rename(stage, target); err != nil {
 		return fmt.Errorf("install restored directory: %w", err)
 	}
+	printReached(res.Reached)
 	fmt.Printf("Restored into new data directory %s in %v (%d records, verified and opened cleanly).\n", target, res.Duration, res.RecordCount)
 	hint := "<server binary> -data-dir " + target
 	if keyFile != "" {

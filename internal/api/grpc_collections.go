@@ -22,7 +22,7 @@ func collectionStatus(err error, op string) error {
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, ErrCollectionNotFound):
 		return status.Error(codes.NotFound, err.Error())
-	case errors.Is(err, ErrCollectionNotEmpty):
+	case errors.Is(err, ErrCollectionNotEmpty), errors.Is(err, ErrCollectionHasIndexes):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrNoFreePrefix):
 		return status.Error(codes.ResourceExhausted, err.Error())

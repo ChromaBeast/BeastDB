@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ChromaBeast/beastdb/internal/api"
+	"github.com/ChromaBeast/beastdb/internal/archive"
 	"github.com/ChromaBeast/beastdb/internal/storage"
 )
 
@@ -26,6 +27,7 @@ type BackupManifest struct {
 	FileSize           int64  `json:"file_size"`
 	Encrypted          bool   `json:"encrypted,omitempty"`
 	KeyID              uint16 `json:"key_id,omitempty"`
+	WALHistory         string `json:"wal_history,omitempty"`
 }
 
 // runBackup backs up a plaintext database.
@@ -106,6 +108,11 @@ func runBackupKey(dbPath, walPath, outDir, keyFile string) error {
 	}
 	if pc != nil {
 		manifest.Encrypted, manifest.KeyID = true, pc.KeyID()
+	}
+
+	// The server archives beside the database file.
+	if manifest.WALHistory, err = archive.CurrentHistory(filepath.Dir(dbPath)); err != nil {
+		return fmt.Errorf("read the WAL archive's history: %w", err)
 	}
 
 	manifestData, err := json.MarshalIndent(manifest, "", "  ")

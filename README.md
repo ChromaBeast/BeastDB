@@ -62,6 +62,12 @@ BEASTDB_ADMIN_PASSWORD=secret docker compose up -d --build
 
 ---
 
+## Go client
+
+`github.com/ChromaBeast/beastdb/client` is the official client, with `client/clienttest` for application tests. See [connecting to BeastDB](docs/clients.md).
+
+---
+
 ## `beastctl` CLI
 
 Standalone binary for scripting, CI pipelines, and disaster recovery — no browser required.

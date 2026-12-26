@@ -40,6 +40,10 @@ type Manifest struct {
 
 	Kind      string `json:"kind,omitempty"` // "manual" or "scheduled"
 	CreatedBy string `json:"created_by,omitempty"`
+
+	// WALHistory names the archived logs that can roll this backup forward
+	// (ADR 0009); empty when WAL archiving was off.
+	WALHistory string `json:"wal_history,omitempty"`
 }
 
 // Info is a listed backup.
@@ -94,6 +98,11 @@ func newID(root string) string {
 // Create writes a new backup bundle under root/<id>/ and returns it. On any
 // failure the partial directory is removed.
 func Create(eng Snapshotter, root, kind, createdBy string) (Info, error) {
+	return create(eng, root, Manifest{Kind: kind, CreatedBy: createdBy})
+}
+
+// create is Create with the manifest's descriptive fields already set in m.
+func create(eng Snapshotter, root string, m Manifest) (Info, error) {
 	if err := os.MkdirAll(root, 0o750); err != nil {
 		return Info{}, err
 	}
@@ -118,10 +127,8 @@ func Create(eng Snapshotter, root, kind, createdBy string) (Info, error) {
 	if err != nil {
 		return fail(err)
 	}
-	m := Manifest{
-		Version: "1.0.0", CreatedAt: time.Now().UTC().Format(time.RFC3339),
-		DataChecksumSHA256: sum, FileSize: size, Kind: kind, CreatedBy: createdBy,
-	}
+	m.Version, m.CreatedAt = "1.0.0", time.Now().UTC().Format(time.RFC3339)
+	m.DataChecksumSHA256, m.FileSize = sum, size
 	var pc *storage.PageCipher
 	if enc, ok := eng.(Encrypted); ok && enc.KeyringPath() != "" {
 		pc = enc.VerifyCipher()
