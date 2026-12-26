@@ -77,7 +77,20 @@ if err := users.Create(ctx, "u1", []byte(`{"age":30}`)); err != nil {
 	return err
 }
 err = c.CreateIndex(ctx, client.IndexSpec{Name: "users_age", Collection: "users", Field: "value.age", Type: client.IntIndex})
-if err != nil && !errors.Is(err, client.ErrAlreadyExists) {
+if errors.Is(err, client.ErrAlreadyExists) {
+	// The name is taken: make sure it is this index and not another one.
+	indexes, err := c.ListIndexes(ctx)
+	if err != nil {
+		return err
+	}
+	same := false
+	for _, ix := range indexes {
+		same = same || ix.Name == "users_age" && ix.Collection == "users" && ix.Field == "value.age" && ix.Type == client.IntIndex
+	}
+	if !same {
+		return errors.New("index users_age has another definition")
+	}
+} else if err != nil {
 	return err
 }
 // The index builds in the background: wait until it is ready.
