@@ -86,12 +86,13 @@ beastctl restore --backup /mnt/share/beastdb/bk-20261225-020000 --new-dir /var/l
 ```
 
 - Leave out `--to` to go to the end of the archive, or use `--to-lsn` for an exact record.
-- If the source server's disk is readable, use its own `<data-dir>/wal-archive` and add `--wal <data-dir>/beast.wal`, which holds the changes not archived yet. It only reads them.
+- If the source server's disk is readable, use its own `<data-dir>/wal-archive` and add `--wal <data-dir>/beast.wal`, which holds the changes not archived yet. It only reads them. If the source server restarts, checkpoints or replaces its log while it is being read, the restore fails; run it again.
 - `--wal` is accepted only for a file named `beast.wal` with a `wal-archive/current` beside it that names the backup's `wal_history`. When copying the log off a failing host, copy that file with it, keeping the layout: `<dir>/beast.wal` and `<dir>/wal-archive/current`. Never write or edit `current` yourself; it is the only evidence that the log belongs to the backup.
+- On Windows, stop the source server before using `--wal`: an open log file cannot be renamed there, so the server's checkpoint could fail while the restore reads it.
 - If `--wal` is refused:
   - *It belongs to another history:* restore a backup whose `wal_history` is the one the error names (the server makes one when it starts a history), or leave out `--wal`.
   - *There is no `current`:* copy it from the source data directory. If the source has none, `beastctl` replaced the log (`restore`, `encrypt`, `decrypt`, `rekey`, format migration) and the server has not archived since. Leave out `--wal`. To keep the changes in that data directory, take an offline backup of it (section 1).
-  - Leaving out `--wal` restores up to the end of the archive and loses the changes that were not archived yet.
+  - Leaving out `--wal` restores from the archive alone, without the changes that were not archived yet. With neither `--to` nor `--to-lsn` it goes to the end of the archive. With `--to` it stops at that time, or at the end of the archive if that comes first. With `--to-lsn` it stops at that record, and fails if the archive ends before it.
 - A backup without `wal_history` cannot be rolled forward. Restore it without `--wal-archive` and `--wal`.
 - The result never holds a change made after the given time, and can miss up to about a second before it. The command prints the record and time it reached.
 - It refuses if a log is missing or damaged, or if the time is before the backup. If the time is after the end of the archive it goes to the end, so check the printed time.

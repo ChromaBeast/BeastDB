@@ -1,13 +1,63 @@
 package archive
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 )
 
 // liveName is the server's log file name in its data directory.
 const liveName = "beast.wal"
+
+// liveChecked runs after the live log was checked; tests change the source there.
+var liveChecked = func() {}
+
+// snapshotLive copies the live log to dst, and succeeds only if the copy is
+// known to belong to history. The source server may restart or replace its log
+// at any moment, so the log is opened once, and after reading it the marker must
+// still name history and the path must still be that same file. A replacement
+// removes the marker before it touches the log, and never brings an old history
+// id back once the log has changed.
+func snapshotLive(live, history, dst string) error {
+	f, err := os.Open(live)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := checkLive(live, history); err != nil {
+		return err
+	}
+	liveChecked()
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, f)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("copy %s: %w", live, err)
+	}
+	const changed = "%s changed while it was being read; run the restore again: %w"
+	if err := checkLive(live, history); err != nil {
+		return fmt.Errorf(changed, live, err)
+	}
+	read, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	now, err := os.Stat(live)
+	if err != nil {
+		return fmt.Errorf(changed, live, err)
+	}
+	if !os.SameFile(read, now) {
+		return fmt.Errorf(changed, live, errors.New("the log was rotated or replaced"))
+	}
+	return nil
+}
 
 // checkLive accepts live only if the data directory holding it still marks its
 // log as part of history. Record numbers cannot show that: a log that was

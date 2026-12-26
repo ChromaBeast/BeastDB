@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/ChromaBeast/beastdb/internal/api"
@@ -100,17 +101,21 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 	}
 	defer src.Close()
 
-	dst, err := os.OpenFile(destDB, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return nil, err
-	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, src); err != nil {
+	// The copy is staged, so a failure to write it leaves the target as it was.
+	newDB := destDB + ".restore"
+	defer os.Remove(newDB)
+	if err := stageFile(src, newDB, destDB); err != nil {
 		return nil, fmt.Errorf("copy to destDB failed: %w", err)
 	}
-	if err := dst.Sync(); err != nil {
-		return nil, err
+
+	// End the history before the database or its log changes, so a crash from
+	// here on cannot leave the restored ones under it.
+	putBack, err := archive.SuspendCurrent(destDir)
+	if err != nil {
+		return nil, fmt.Errorf("end the WAL archive's history: %w", err)
+	}
+	if err := os.Rename(newDB, destDB); err != nil {
+		return nil, errors.Join(fmt.Errorf("replace destDB: %w", err), putBack())
 	}
 
 	// The archived generation goes too: the engine falls back to it for its LSN.
@@ -118,9 +123,6 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, fmt.Errorf("remove the replaced log: %w", err)
 		}
-	}
-	if err := archive.ForgetCurrent(destDir); err != nil {
-		return nil, err
 	}
 	// A journal left by the previous database (e.g. a crash mid-checkpoint)
 	// belongs to that database; applied to the restored file it would corrupt it.
@@ -182,6 +184,31 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 		RecordCount: recordCount,
 		Reached:     reached,
 	}, nil
+}
+
+// stageFile writes src to path, synced, with the mode of the file at replaces if
+// there is one.
+func stageFile(src io.Reader, path, replaces string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	if old, serr := os.Stat(replaces); serr == nil && old.Mode().IsRegular() {
+		err = f.Chmod(old.Mode().Perm())
+		if runtime.GOOS == "windows" {
+			err = nil // modes are not supported there
+		}
+	}
+	if err == nil {
+		_, err = io.Copy(f, src)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 func readManifest(dir string) (BackupManifest, error) {

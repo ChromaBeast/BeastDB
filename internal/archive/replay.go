@@ -45,21 +45,26 @@ func SegmentDir(root, history string) (string, error) {
 	return dir, nil
 }
 
-// ForgetCurrent makes the next server start on this data directory begin a new
-// history. A restore calls it when it replaces the database in place, because
-// the restored one will reuse LSNs that the archive already holds.
-func ForgetCurrent(dataDir string) error {
-	return wal.ForgetArchiveHistory(dataDir)
+// SuspendCurrent makes the next server start on this data directory begin a new
+// history. A restore calls it before it replaces the database in place, because
+// the restored one will reuse LSNs that the archive already holds. putBack
+// undoes it when nothing was replaced after all.
+func SuspendCurrent(dataDir string) (putBack func() error, err error) {
+	return wal.SuspendArchiveHistory(dataDir)
 }
 
 // BuildLog writes to dst one log holding every record after base (the backup's
 // checkpoint LSN) up to the target. Opening the backup with that log replays
 // it. live is the path of the source server's own log, for the records not
 // archived yet, or ""; dir must be named after its history, and live is refused
-// unless its data directory marks the same one. It fails on any gap or damage rather than skipping it.
+// unless its data directory marks the same one before and after it is read. It fails on any gap or damage rather than skipping it.
 func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst string) (Reached, error) {
+	// Read the live log first: records it loses to a rotation afterwards are
+	// in the files listed below.
+	liveCopy := dst + ".live"
 	if live != "" {
-		if err := checkLive(live, filepath.Base(dir)); err != nil {
+		defer os.Remove(liveCopy)
+		if err := snapshotLive(live, filepath.Base(dir), liveCopy); err != nil {
 			return Reached{}, err
 		}
 	}
@@ -132,7 +137,7 @@ func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst s
 		}
 	}
 	if live != "" && reached.LSN < limit {
-		if _, err := wal.ReplayWith(live, c, add); err != nil && !errors.Is(err, errStop) {
+		if _, err := wal.ReplayWith(liveCopy, c, add); err != nil && !errors.Is(err, errStop) {
 			return reached, fmt.Errorf("%s: %w", live, err)
 		}
 	}
