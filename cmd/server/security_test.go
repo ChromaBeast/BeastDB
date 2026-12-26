@@ -120,8 +120,14 @@ func TestPlaintextPeerTokenWarning(t *testing.T) {
 		"no token":        {addr: "leader:50051"},
 		"blank token":     {addr: "leader:50051", token: " "},
 	} {
-		if got := plaintextPeerTokenWarning(tt.addr, tt.cert, tt.ca, tt.token); (got != "") != tt.warn {
+		got := plaintextPeerTokenWarning(tt.addr, tt.cert, tt.ca, tt.token)
+		if (got != "") != tt.warn {
 			t.Errorf("%s: warning = %q, want warning %v", name, got, tt.warn)
+		}
+		for _, want := range []string{"clear text", "-tls-ca", tt.addr} {
+			if tt.warn && !strings.Contains(got, want) {
+				t.Errorf("%s: warning %q does not mention %q", name, got, want)
+			}
 		}
 	}
 }
