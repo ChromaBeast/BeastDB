@@ -102,7 +102,7 @@ func parseConn(t *testing.T, args ...string) {
 	for _, name := range []string{"BEASTDB_TLS_CA", "BEASTDB_TLS_CERT", "BEASTDB_TLS_KEY"} {
 		t.Setenv(name, "")
 	}
-	t.Cleanup(func() { connTLS = tlsOptions{} })
+	t.Cleanup(func() { connTLS, connTimeout = tlsOptions{}, defaultTimeout })
 	fs := flag.NewFlagSet("test", flag.ContinueOnError)
 	addrFlag(fs)
 	if err := fs.Parse(args); err != nil {
@@ -119,7 +119,7 @@ func TestConnectsToTLSServer(t *testing.T) {
 	if err := runPing(addr); err != nil {
 		t.Fatalf("ping with the server's CA: %v", err)
 	}
-	if err := runPut(addr, 7, "over tls"); err != nil {
+	if err := runPut(addr, 7, []byte("over tls")); err != nil {
 		t.Fatalf("put over TLS: %v", err)
 	}
 
@@ -132,7 +132,8 @@ func TestConnectsToTLSServer(t *testing.T) {
 		"CA file that is not one": {"--tls-ca", key},
 	} {
 		t.Run(name, func(t *testing.T) {
-			parseConn(t, args...)
+			// Some failures are retried until the deadline; no need to wait 10s.
+			parseConn(t, append([]string{"--timeout", "2s"}, args...)...)
 			if err := runPing(addr); err == nil {
 				t.Fatal("ping succeeded, want an error")
 			}

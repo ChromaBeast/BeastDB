@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -42,17 +41,6 @@ func runExport(addr, outPath, partitionStr, format string) error {
 		fmt.Printf("📦 Scoping export to partition 0x%02X (%d)...\n", p, p)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	stream, err := client.Service().Scan(ctx, &beastv1.ScanRequest{
-		StartKey: startKey,
-		EndKey:   endKey,
-	})
-	if err != nil {
-		return fmt.Errorf("scan failed: %w", err)
-	}
-
 	var out io.Writer
 	var closeOut func() error
 	if outPath == "" || outPath == "-" {
@@ -75,15 +63,8 @@ func runExport(addr, outPath, partitionStr, format string) error {
 	count := 0
 	t0 := time.Now()
 
-	for {
-		resp, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fmt.Errorf("error reading stream: %w", err)
-		}
-
+	req := &beastv1.ScanRequest{StartKey: startKey, EndKey: endKey}
+	err = receiveScan(client.Service(), req, func(resp *beastv1.KeyValueResponse) error {
 		if count > 0 {
 			if _, err := io.WriteString(out, ",\n"); err != nil {
 				return err
@@ -114,6 +95,10 @@ func runExport(addr, outPath, partitionStr, format string) error {
 			return err
 		}
 		count++
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("error reading stream: %w", err)
 	}
 
 	if _, err := io.WriteString(out, "\n]\n"); err != nil {

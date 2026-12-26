@@ -1,11 +1,8 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"strconv"
-	"time"
 
 	beastv1 "github.com/ChromaBeast/beastdb/api/proto"
 )
@@ -16,7 +13,7 @@ func runCollections(addr, action, name string, prefix int) error {
 		return err
 	}
 	defer client.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := callContext()
 	defer cancel()
 	svc := client.Service()
 	switch action {
@@ -24,6 +21,13 @@ func runCollections(addr, action, name string, prefix int) error {
 		res, err := svc.ListCollections(ctx, &beastv1.ListCollectionsRequest{})
 		if err != nil {
 			return fmt.Errorf("list collections: %w", err)
+		}
+		if jsonOutput {
+			cols := make([]jsonCollection, 0, len(res.Collections))
+			for _, c := range res.Collections {
+				cols = append(cols, jsonCollection{Name: c.Name, Prefix: c.Prefix, CreatedAt: c.CreatedAt})
+			}
+			return printJSON(map[string]any{"collections": cols})
 		}
 		fmt.Printf("%-24s %-8s\n", "NAME", "PREFIX")
 		for _, c := range res.Collections {
@@ -57,7 +61,7 @@ func runIndexCmd(addr, action, name, collection, field, typ string) error {
 		return err
 	}
 	defer client.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := callContext()
 	defer cancel()
 	svc := client.Service()
 	switch action {
@@ -65,6 +69,17 @@ func runIndexCmd(addr, action, name, collection, field, typ string) error {
 		res, err := svc.ListIndexes(ctx, &beastv1.ListIndexesRequest{})
 		if err != nil {
 			return fmt.Errorf("list indexes: %w", err)
+		}
+		if jsonOutput {
+			indexes := make([]jsonIndex, 0, len(res.Indexes))
+			for _, i := range res.Indexes {
+				indexes = append(indexes, jsonIndex{
+					Name: i.Name, Collection: i.Collection, Prefix: i.Prefix, Field: i.Field,
+					Type: typeName(i.Type), State: i.State, Entries: i.Entries,
+					Skipped: i.Skipped, Examined: i.Examined, CreatedAt: i.CreatedAt,
+				})
+			}
+			return printJSON(map[string]any{"indexes": indexes})
 		}
 		fmt.Printf("%-20s %-16s %-20s %-7s %-9s %8s %8s\n", "NAME", "COLLECTION", "FIELD", "TYPE", "STATE", "ENTRIES", "SKIPPED")
 		for _, i := range res.Indexes {
@@ -118,9 +133,10 @@ func runScan(addr string, a scanArgs) error {
 		return err
 	}
 	defer client.Close()
-	ctx := context.Background()
 	req := &beastv1.ScanRequest{StartKey: a.start, EndKey: a.end, Limit: uint32(a.limit)}
 	if a.index != "" {
+		ctx, cancel := callContext()
+		defer cancel()
 		list, err := client.Service().ListIndexes(ctx, &beastv1.ListIndexesRequest{})
 		if err != nil {
 			return fmt.Errorf("list indexes: %w", err)
@@ -162,22 +178,20 @@ func runScan(addr string, a scanArgs) error {
 		}
 		req.Filter = f
 	}
-	stream, err := client.Service().Scan(ctx, req)
+	n := 0
+	err = receiveScan(client.Service(), req, func(r *beastv1.KeyValueResponse) error {
+		n++
+		if jsonOutput {
+			return printJSON(newJSONRecord(r.Key, r.Value))
+		}
+		fmt.Printf("%d\t%s\n", r.Key, r.Value)
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("scan: %w", err)
 	}
-	n := 0
-	for {
-		r, err := stream.Recv()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fmt.Errorf("scan: %w", err)
-		}
-		fmt.Printf("%d\t%s\n", r.Key, r.Value)
-		n++
+	if !jsonOutput {
+		fmt.Printf("(%d records)\n", n)
 	}
-	fmt.Printf("(%d records)\n", n)
 	return nil
 }
