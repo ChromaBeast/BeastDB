@@ -12,7 +12,7 @@ BeastDB is a server that speaks gRPC. Any language with gRPC support can use it 
 | `Scan` | Streams a key range, optionally filtered through a secondary index |
 | `BatchWrite` | Several writes that commit together or not at all, with optional conditions |
 | `CreateCollection`, `ListCollections`, `DropCollection` | Named key prefixes ([ADR 0002](adr/0002-collections.md)) |
-| `CreateIndex`, `ListIndexes`, `DropIndex` | Secondary indexes on a JSON field ([ADR 0006](adr/0006-secondary-indexes.md)) |
+| `CreateIndex`, `ListIndexes`, `DropIndex` | Secondary indexes on a JSON field ([ADR 0006](adr/0006-secondary-indexes.md)). With `unique`, writes that would duplicate a value fail with `ALREADY_EXISTS`, and indexed records are refused with `UNAVAILABLE` while the index builds ([ADR 0011](adr/0011-unique-indexes.md)) |
 
 `ReplicationService`, in the same file, is used between servers, not by applications.
 

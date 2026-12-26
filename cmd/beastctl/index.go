@@ -51,7 +51,7 @@ func runCollections(addr, action, name string, prefix int) error {
 	return nil
 }
 
-func runIndexCmd(addr, action, name, collection, field, typ string) error {
+func runIndexCmd(addr, action, name, collection, field, typ string, unique bool) error {
 	client, err := Dial(addr)
 	if err != nil {
 		return err
@@ -66,9 +66,16 @@ func runIndexCmd(addr, action, name, collection, field, typ string) error {
 		if err != nil {
 			return fmt.Errorf("list indexes: %w", err)
 		}
-		fmt.Printf("%-20s %-16s %-20s %-7s %-9s %8s %8s\n", "NAME", "COLLECTION", "FIELD", "TYPE", "STATE", "ENTRIES", "SKIPPED")
+		fmt.Printf("%-20s %-16s %-20s %-7s %-6s %-9s %8s %8s\n", "NAME", "COLLECTION", "FIELD", "TYPE", "UNIQUE", "STATE", "ENTRIES", "SKIPPED")
 		for _, i := range res.Indexes {
-			fmt.Printf("%-20s %-16s %-20s %-7s %-9s %8d %8d\n", i.Name, i.Collection, i.Field, typeName(i.Type), i.State, i.Entries, i.Skipped)
+			unique := "no"
+			if i.Unique {
+				unique = "yes"
+			}
+			fmt.Printf("%-20s %-16s %-20s %-7s %-6s %-9s %8d %8d\n", i.Name, i.Collection, i.Field, typeName(i.Type), unique, i.State, i.Entries, i.Skipped)
+			if i.Error != "" {
+				fmt.Printf("  %s: %s\n", i.Name, i.Error)
+			}
 		}
 	case "create":
 		var t beastv1.IndexType
@@ -80,7 +87,7 @@ func runIndexCmd(addr, action, name, collection, field, typ string) error {
 		default:
 			return fmt.Errorf(`--type must be "int" or "string"`)
 		}
-		if _, err := svc.CreateIndex(ctx, &beastv1.CreateIndexRequest{Name: name, Collection: collection, Field: field, Type: t}); err != nil {
+		if _, err := svc.CreateIndex(ctx, &beastv1.CreateIndexRequest{Name: name, Collection: collection, Field: field, Type: t, Unique: unique}); err != nil {
 			return fmt.Errorf("create index: %w", err)
 		}
 		fmt.Printf("Index %q created; it builds in the background (see: beastctl index list).\n", name)

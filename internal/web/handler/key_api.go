@@ -95,6 +95,14 @@ func (h *APIHandler) PutKey(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Key is in the reserved system partition", http.StatusForbidden)
 		return
 	}
+	if errors.Is(writeErr, api.ErrUniqueViolation) {
+		http.Error(w, writeErr.Error(), http.StatusConflict)
+		return
+	}
+	if errors.Is(writeErr, api.ErrUniqueBuilding) {
+		http.Error(w, writeErr.Error(), http.StatusServiceUnavailable)
+		return
+	}
 	if writeErr != nil {
 		http.Error(w, "Engine error", http.StatusInternalServerError)
 		return

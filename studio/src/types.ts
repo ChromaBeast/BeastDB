@@ -161,7 +161,9 @@ export interface IndexEntry {
   prefix: number;
   field: string;
   type: "int" | "string";
-  state: "building" | "ready";
+  state: "building" | "ready" | "failed";
+  unique: boolean;
+  error?: string;
   entries: number;
   skipped: number;
   examined: number;

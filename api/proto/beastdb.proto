@@ -106,11 +106,13 @@ message IndexInfo {
   uint32 prefix = 3;
   string field = 4;       // dotted JSON object path
   IndexType type = 5;
-  string state = 6;       // "building" or "ready"
+  string state = 6;       // "building", "ready" or "failed"
   uint64 entries = 7;     // records currently indexed
   uint64 skipped = 8;     // records in the collection not indexable (not JSON, field missing or wrong type)
   uint64 examined = 9;    // records examined by the background build
   int64 created_at = 10;
+  bool unique = 11;       // no two indexable records may share a value (ADR 0011)
+  string error = 12;      // why the index failed or its build stopped; empty otherwise
 }
 
 message CreateIndexRequest {
@@ -118,6 +120,8 @@ message CreateIndexRequest {
   string collection = 2;
   string field = 3;
   IndexType type = 4;
+  // Reject writes that would give two records the same value (ADR 0011).
+  bool unique = 5;
 }
 
 message CreateIndexResponse {

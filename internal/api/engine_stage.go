@@ -32,6 +32,8 @@ type stageState struct {
 	// the earlier writes of its own group. It is nil for a group of one, where
 	// there is nothing earlier to see.
 	latest map[uint64]stagedOp
+	// claims indexes the staged values of each unique index, kept with latest.
+	claims map[*liveIndex]*index.ValueIndex
 	err    error // a failed append; the engine halts once the group is applied
 }
 
@@ -48,10 +50,10 @@ func (e *Engine) stage(rec stagedRecord) (uint64, error) {
 	if e.staging.latest != nil {
 		switch rec.opType {
 		case wal.OpPut, wal.OpDelete:
-			e.staging.latest[rec.one.key] = rec.one
+			e.noteStaged(rec.one)
 		case wal.OpBatch:
 			for _, op := range rec.ops {
-				e.staging.latest[op.key] = op
+				e.noteStaged(op)
 			}
 		}
 	}

@@ -13,27 +13,47 @@ type IndexDef struct {
 	Field     string // dotted JSON object path
 	Kind      int    // index.KindInt or index.KindString
 	CreatedAt int64  // unix seconds
+	Unique    bool   // ADR 0011
 }
 
 var indexCatalogMagic = [4]byte{'B', 'I', 'D', 'X'}
 
-const indexCatalogVersion byte = 1
+// Version 2 adds a flags byte per entry (ADR 0011). It is written only while a
+// unique index exists, so other catalogs stay readable by older binaries.
+const (
+	indexCatalogVersion       byte = 1
+	indexCatalogVersionUnique byte = 2
+	indexFlagUnique           byte = 1
+)
 
 // ErrCorruptIndexCatalog means the index catalog record exists but cannot be decoded.
 var ErrCorruptIndexCatalog = errors.New("indexes: catalog record is corrupt")
 
 // encodeIndexCatalog serializes defs: magic, version, uvarint count, then per
-// entry uvarint name length, name, prefix, kind, uvarint path length, path,
-// int64 created-at (little endian).
+// entry uvarint name length, name, prefix, kind, flags (version 2 only),
+// uvarint path length, path, int64 created-at (little endian).
 func encodeIndexCatalog(defs []IndexDef) []byte {
 	buf := make([]byte, 0, 16+len(defs)*48)
 	buf = append(buf, indexCatalogMagic[:]...)
-	buf = append(buf, indexCatalogVersion)
+	version := indexCatalogVersion
+	for _, d := range defs {
+		if d.Unique {
+			version = indexCatalogVersionUnique
+		}
+	}
+	buf = append(buf, version)
 	buf = binary.AppendUvarint(buf, uint64(len(defs)))
 	for _, d := range defs {
 		buf = binary.AppendUvarint(buf, uint64(len(d.Name)))
 		buf = append(buf, d.Name...)
 		buf = append(buf, d.Prefix, byte(d.Kind))
+		if version == indexCatalogVersionUnique {
+			var flags byte
+			if d.Unique {
+				flags = indexFlagUnique
+			}
+			buf = append(buf, flags)
+		}
 		buf = binary.AppendUvarint(buf, uint64(len(d.Field)))
 		buf = append(buf, d.Field...)
 		buf = binary.LittleEndian.AppendUint64(buf, uint64(d.CreatedAt))
@@ -49,8 +69,9 @@ func decodeIndexCatalog(b []byte) ([]IndexDef, error) {
 	if len(b) < 6 || [4]byte(b[:4]) != indexCatalogMagic {
 		return bad("bad magic")
 	}
-	if b[4] != indexCatalogVersion {
-		return bad(fmt.Sprintf("unsupported version %d", b[4]))
+	version := b[4]
+	if version != indexCatalogVersion && version != indexCatalogVersionUnique {
+		return bad(fmt.Sprintf("unsupported version %d", version))
 	}
 	b = b[5:]
 	n, k := binary.Uvarint(b)
@@ -75,13 +96,21 @@ func decodeIndexCatalog(b []byte) ([]IndexDef, error) {
 		}
 		prefix, kind := b[0], int(b[1])
 		b = b[2:]
+		unique := false
+		if version == indexCatalogVersionUnique {
+			if len(b) < 1 || b[0]&^indexFlagUnique != 0 {
+				return bad("bad flags")
+			}
+			unique = b[0]&indexFlagUnique != 0
+			b = b[1:]
+		}
 		field, ok := readStr(maxFieldPath)
 		if !ok || len(b) < 8 {
 			return bad("truncated field")
 		}
 		created := int64(binary.LittleEndian.Uint64(b[:8]))
 		b = b[8:]
-		out = append(out, IndexDef{Name: name, Prefix: prefix, Field: field, Kind: kind, CreatedAt: created})
+		out = append(out, IndexDef{Name: name, Prefix: prefix, Field: field, Kind: kind, CreatedAt: created, Unique: unique})
 	}
 	if len(b) != 0 {
 		return bad("trailing bytes")

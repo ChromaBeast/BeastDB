@@ -30,7 +30,7 @@ func (e *Engine) Put(key uint64, value []byte) error {
 	if len(value) > MaxValueSize {
 		return ErrRecordTooLarge
 	}
-	return e.commit(func() error { return e.stagePut(key, value) })
+	return e.commit(func() error { return e.stageClientPut(key, value) })
 }
 
 // PutIfAbsent inserts only when key is not already present.
@@ -49,7 +49,7 @@ func (e *Engine) PutIfAbsent(key uint64, value []byte) error {
 		if found {
 			return ErrRecordExists
 		}
-		return e.stagePut(key, value)
+		return e.stageClientPut(key, value)
 	})
 }
 

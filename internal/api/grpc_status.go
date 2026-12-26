@@ -34,6 +34,10 @@ func writeStatus(err error, op string) error {
 	switch {
 	case errors.Is(err, ErrConditionFailed):
 		return status.Errorf(codes.Aborted, "precondition failed")
+	case errors.Is(err, ErrUniqueViolation):
+		return status.Errorf(codes.AlreadyExists, "%s: %v", op, err)
+	case errors.Is(err, ErrUniqueBuilding):
+		return status.Errorf(codes.Unavailable, "%s: %v", op, err)
 	case errors.Is(err, ErrReadOnlyReplica):
 		return status.Errorf(codes.FailedPrecondition, "writes are not permitted on read replica")
 	case errors.Is(err, ErrRecordTooLarge), errors.Is(err, ErrBatchTooLarge):

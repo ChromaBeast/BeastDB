@@ -184,3 +184,27 @@ func (x *ValueIndex) Range(lo, hi Bound) []uint64 {
 	}
 	return out
 }
+
+// FirstDuplicate returns two keys that are indexed under the same value.
+func (x *ValueIndex) FirstDuplicate() (a, b uint64, ok bool) {
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	var prev entry
+	first := true
+	for _, ch := range x.chunks {
+		for _, e := range ch {
+			if !first && prev.i == e.i && prev.s == e.s {
+				return prev.key, e.key, true
+			}
+			prev, first = e, false
+		}
+	}
+	return 0, 0, false
+}
+
+// Reset drops every entry and releases their memory.
+func (x *ValueIndex) Reset() {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.chunks, x.byKey, x.n = nil, make(map[uint64]keyVal), 0
+}

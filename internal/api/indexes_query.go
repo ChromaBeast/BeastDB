@@ -66,7 +66,7 @@ type IndexScan struct {
 }
 
 // NewIndexScan resolves filter against its index. It fails with
-// ErrIndexNotFound, ErrIndexBuilding or ErrIndexFilter without scanning.
+// ErrIndexNotFound, ErrIndexBuilding, ErrIndexFailed or ErrIndexFilter without scanning.
 func (e *Engine) NewIndexScan(filter IndexFilter, startKey, endKey uint64) (*IndexScan, error) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
@@ -74,8 +74,11 @@ func (e *Engine) NewIndexScan(filter IndexFilter, startKey, endKey uint64) (*Ind
 	if li == nil {
 		return nil, ErrIndexNotFound
 	}
-	if !li.ready.Load() {
+	switch li.state.Load() {
+	case stateBuilding:
 		return nil, ErrIndexBuilding
+	case stateFailed:
+		return nil, ErrIndexFailed
 	}
 	lo, hi, err := filter.bounds(li.def.Kind)
 	if err != nil {

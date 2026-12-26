@@ -65,7 +65,7 @@ func (e *Engine) PutIf(key uint64, value []byte, cond Condition) error {
 		if err := e.checkCondition(key, cond); err != nil {
 			return err
 		}
-		return e.stagePut(key, value)
+		return e.stageClientPut(key, value)
 	})
 }
 

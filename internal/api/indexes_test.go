@@ -71,7 +71,7 @@ func i64(v int64) *IndexValue  { return &IndexValue{Int: v} }
 func str(v string) *IndexValue { return &IndexValue{IsString: true, Str: v} }
 
 func TestIndexCodecStrict(t *testing.T) {
-	in := []IndexDef{{"a", 0x10, "age", index.KindInt, 5}, {"b", 0x11, "x.y", index.KindString, 6}}
+	in := []IndexDef{{"a", 0x10, "age", index.KindInt, 5, false}, {"b", 0x11, "x.y", index.KindString, 6, false}}
 	out, err := decodeIndexCatalog(encodeIndexCatalog(in))
 	if err != nil || len(out) != 2 || out[0] != in[0] || out[1] != in[1] {
 		t.Fatalf("round trip: %v %v", out, err)

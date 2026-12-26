@@ -47,7 +47,7 @@ export function FieldIndexes({ canWrite, onNotice, onCount }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   // An index that is still building reports progress; refresh until none is.
-  const building = indexes?.some((i) => i.state !== "ready") ?? false;
+  const building = indexes?.some((i) => i.state === "building") ?? false;
   useEffect(() => {
     if (!building) return;
     const t = window.setInterval(() => void load(), 1500);
@@ -168,7 +168,7 @@ export function FieldIndexes({ canWrite, onNotice, onCount }: Props) {
                     <td className="py-2 pr-3">{i.type}</td>
                     <td className="py-2 pr-3">
                       <Badge variant={i.state === "ready" ? "default" : "secondary"}>
-                        {i.state === "ready" ? "ready" : `building · ${i.examined.toLocaleString()} read`}
+                        {i.state === "ready" ? "ready" : i.state === "failed" ? "failed" : `building · ${i.examined.toLocaleString()} read`}
                       </Badge>
                     </td>
                     <td className="py-2 pr-3 text-right font-mono tabular-nums">{i.entries.toLocaleString()}</td>

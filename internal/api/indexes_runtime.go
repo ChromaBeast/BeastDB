@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"log"
 	"sort"
 	"sync"
@@ -13,6 +14,14 @@ import (
 const (
 	IndexBuilding = "building"
 	IndexReady    = "ready"
+	IndexFailed   = "failed" // unique index over duplicate values (ADR 0011)
+)
+
+// liveIndex.state values.
+const (
+	stateBuilding int32 = iota
+	stateReady
+	stateFailed
 )
 
 const buildChunk = 1024
@@ -23,9 +32,11 @@ type liveIndex struct {
 	def   IndexDef
 	path  [][]byte
 	vi    *index.ValueIndex
-	ready atomic.Bool
-	gone  atomic.Bool  // dropped; the builder must stop
-	built atomic.Int64 // records examined by the background build
+	state atomic.Int32
+	// problem explains a failed index or a stopped build.
+	problem atomic.Pointer[string]
+	gone    atomic.Bool  // dropped; the builder must stop
+	built   atomic.Int64 // records examined by the background build
 
 	skipMu  sync.Mutex
 	skipped map[uint64]struct{} // records in range that could not be indexed
@@ -67,6 +78,9 @@ func (e *Engine) unindexFieldsLocked(key uint64) {
 }
 
 func (li *liveIndex) apply(key uint64, value []byte) {
+	if li.state.Load() == stateFailed {
+		return
+	}
 	if v, ok := index.ExtractField(value, li.path, li.def.Kind); ok {
 		li.vi.Set(key, v)
 		li.skipMu.Lock()
@@ -84,6 +98,19 @@ func (li *liveIndex) remove(key uint64) {
 	li.vi.Remove(key)
 	li.skipMu.Lock()
 	delete(li.skipped, key)
+	li.skipMu.Unlock()
+}
+
+// fail stops a unique index that two records violate: it frees the entries and
+// stops enforcing. Caller holds e.mu (read or write).
+func (li *liveIndex) fail(a, b uint64) {
+	msg := fmt.Sprintf("duplicate values: keys %d and %d have the same %q", a, b, li.def.Field)
+	log.Printf("indexes: unique index %q failed: %s", li.def.Name, msg)
+	li.problem.Store(&msg)
+	li.state.Store(stateFailed)
+	li.vi.Reset()
+	li.skipMu.Lock()
+	clear(li.skipped)
 	li.skipMu.Unlock()
 }
 
@@ -199,15 +226,31 @@ func (e *Engine) buildIndex(li *liveIndex) {
 		last, n, done, err := e.buildChunk(li, start, end)
 		if err != nil {
 			log.Printf("indexes: build of %q failed: %v", li.def.Name, err)
+			msg := "build stopped: " + err.Error()
+			li.problem.Store(&msg)
 			return
 		}
 		li.built.Add(int64(n))
 		if done {
-			li.ready.Store(true)
+			e.finishBuild(li)
 			return
 		}
 		start = last + 1
 	}
+}
+
+// finishBuild publishes a completed scan. A unique index is judged here, once
+// every record has been seen, so duplicates removed during the build do not count.
+func (e *Engine) finishBuild(li *liveIndex) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if li.def.Unique {
+		if a, b, dup := li.vi.FirstDuplicate(); dup {
+			li.fail(a, b)
+			return
+		}
+	}
+	li.state.Store(stateReady)
 }
 
 func (e *Engine) buildChunk(li *liveIndex, start, end uint64) (last uint64, n int, done bool, err error) {
@@ -247,6 +290,8 @@ type IndexInfo struct {
 	Skipped    int
 	Examined   int64
 	CreatedAt  int64
+	Unique     bool
+	Error      string // why the index failed or its build stopped
 }
 
 // ListIndexes reports every index defined in the catalog with its live state.
@@ -270,15 +315,21 @@ func (e *Engine) ListIndexes() ([]IndexInfo, error) {
 	out := make([]IndexInfo, 0, len(defs))
 	for _, d := range defs {
 		info := IndexInfo{Name: d.Name, Collection: names[d.Prefix], Prefix: d.Prefix, Field: d.Field,
-			Kind: d.Kind, State: IndexBuilding, CreatedAt: d.CreatedAt}
+			Kind: d.Kind, State: IndexBuilding, CreatedAt: d.CreatedAt, Unique: d.Unique}
 		if li := e.idx.byName[d.Name]; li != nil && li.def == d {
 			info.Entries = li.vi.Len()
 			li.skipMu.Lock()
 			info.Skipped = len(li.skipped)
 			li.skipMu.Unlock()
 			info.Examined = li.built.Load()
-			if li.ready.Load() {
+			switch li.state.Load() {
+			case stateReady:
 				info.State = IndexReady
+			case stateFailed:
+				info.State = IndexFailed
+			}
+			if msg := li.problem.Load(); msg != nil {
+				info.Error = *msg
 			}
 		}
 		out = append(out, info)

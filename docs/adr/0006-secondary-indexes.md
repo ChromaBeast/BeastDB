@@ -86,7 +86,7 @@ gRPC (additive; old clients unaffected): `CreateIndex`, `ListIndexes`, `DropInde
 
 ## Limits (this slice)
 
-- Single field, `int` and `string` only; no floats, bools, arrays, composite or unique indexes.
+- Single field, `int` and `string` only; no floats, bools, arrays or composite indexes. Unique indexes were added by [ADR 0011](0011-unique-indexes.md).
 - Entries live in RAM (roughly 40-60 bytes per indexed record plus the string length); 32 indexes per database.
 - Index unavailable after restart until rebuilt; a leader promoted by ADR 0004 rebuilds from its own data.
 - Filtered Scan is key-ordered and materialises the match set per call.

@@ -220,4 +220,5 @@ func (e *Engine) applyGroup(batch []*writeReq, syncErr error) {
 	if e.staging.err != nil {
 		_ = e.halt(e.staging.err)
 	}
+	e.verifyReplicatedLocked(batch)
 }

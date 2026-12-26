@@ -30,6 +30,7 @@ var (
 	ErrTooManyIndexes       = errors.New("indexes: limit of 32 indexes reached")
 	ErrCollectionHasIndexes = errors.New("collections: drop the collection's indexes first")
 	ErrIndexFilter          = errors.New("indexes: filter does not match the index type")
+	ErrIndexFailed          = errors.New("indexes: index build failed; drop and recreate it")
 )
 
 func parseFieldPath(field string) ([][]byte, bool) {
@@ -83,9 +84,19 @@ func (e *Engine) storeIndexCatalog(defs []IndexDef, old []byte) error {
 	return e.PutIf(IndexCatalogKey, encodeIndexCatalog(defs), cond)
 }
 
+// IndexOptions are the optional properties of an index.
+type IndexOptions struct {
+	Unique bool // ADR 0011
+}
+
 // CreateIndex declares an index on a JSON field of a named collection and
 // starts building it in the background. kind is index.KindInt or index.KindString.
 func (e *Engine) CreateIndex(name, collection, field string, kind int) (IndexDef, error) {
+	return e.CreateIndexWithOptions(name, collection, field, kind, IndexOptions{})
+}
+
+// CreateIndexWithOptions is CreateIndex with optional index properties.
+func (e *Engine) CreateIndexWithOptions(name, collection, field string, kind int, opts IndexOptions) (IndexDef, error) {
 	if !validCollectionName(name) {
 		return IndexDef{}, ErrInvalidCollectionName
 	}
@@ -121,7 +132,7 @@ func (e *Engine) CreateIndex(name, collection, field string, kind int) (IndexDef
 				return IndexDef{}, ErrIndexExists
 			}
 		}
-		def := IndexDef{Name: name, Prefix: col.Prefix, Field: field, Kind: kind, CreatedAt: time.Now().Unix()}
+		def := IndexDef{Name: name, Prefix: col.Prefix, Field: field, Kind: kind, CreatedAt: time.Now().Unix(), Unique: opts.Unique}
 		err = e.storeIndexCatalog(append(defs, def), raw)
 		if errors.Is(err, ErrConditionFailed) {
 			continue
