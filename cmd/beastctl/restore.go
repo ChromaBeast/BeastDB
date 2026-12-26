@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -145,8 +146,11 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 		if err != nil {
 			return nil, fmt.Errorf("encrypted backup has no keyring.json: %w", err)
 		}
-		if err := os.WriteFile(destKeyring, kr, 0o600); err != nil {
-			return nil, err
+		if err := stageFileMode(bytes.NewReader(kr), destKeyring, "", 0o600); err != nil {
+			return nil, fmt.Errorf("write the restored keyring: %w", err)
+		}
+		if err := wal.SyncDir(destDir); err != nil {
+			return nil, fmt.Errorf("make the restored keyring durable: %w", err)
 		}
 	}
 
@@ -196,7 +200,12 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 // stageFile writes src to path, synced, with the mode of the file at replaces if
 // there is one.
 func stageFile(src io.Reader, path, replaces string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	return stageFileMode(src, path, replaces, 0o644)
+}
+
+// stageFileMode is stageFile with the mode of a file that replaces nothing.
+func stageFileMode(src io.Reader, path, replaces string, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}
