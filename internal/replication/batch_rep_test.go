@@ -42,6 +42,7 @@ func TestAtomicBatchReplicationCompleteness(t *testing.T) {
 		t.Fatalf("failed to create follower: %v", err)
 	}
 	defer follower.Close()
+	follower.SetReadOnly(true) // as every real follower is
 
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
