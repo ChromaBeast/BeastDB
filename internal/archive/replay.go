@@ -33,7 +33,7 @@ var ErrBeforeBackup = errors.New("the requested point is before this backup was 
 // SegmentDir returns the directory of a history inside an archive root.
 func SegmentDir(root, history string) (string, error) {
 	if history == "" {
-		return "", errors.New("this backup was not made with WAL archiving on, so there is no log to roll it forward with")
+		return "", errors.New("this backup has no wal_history (WAL archiving was off, or the log had just been replaced), so no log can be shown to continue it: restore it without --wal-archive and --wal, or choose a backup that has one")
 	}
 	if !validHistory(history) {
 		return "", fmt.Errorf("invalid WAL history %q in the backup's manifest", history)
@@ -49,18 +49,20 @@ func SegmentDir(root, history string) (string, error) {
 // history. A restore calls it when it replaces the database in place, because
 // the restored one will reuse LSNs that the archive already holds.
 func ForgetCurrent(dataDir string) error {
-	err := os.Remove(filepath.Join(dataDir, DirName, currentName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
+	return wal.ForgetArchiveHistory(dataDir)
 }
 
 // BuildLog writes to dst one log holding every record after base (the backup's
 // checkpoint LSN) up to the target. Opening the backup with that log replays
 // it. live is the path of the source server's own log, for the records not
-// archived yet, or "". It fails on any gap or damage rather than skipping it.
+// archived yet, or ""; dir must be named after its history, and live is refused
+// unless its data directory marks the same one. It fails on any gap or damage rather than skipping it.
 func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst string) (Reached, error) {
+	if live != "" {
+		if err := checkLive(live, filepath.Base(dir)); err != nil {
+			return Reached{}, err
+		}
+	}
 	times, err := marks(dir)
 	if err != nil {
 		return Reached{}, err
@@ -130,9 +132,6 @@ func BuildLog(dir, live string, c *wal.Cipher, base uint64, target Target, dst s
 		}
 	}
 	if live != "" && reached.LSN < limit {
-		if _, err := os.Stat(live); err != nil {
-			return reached, err
-		}
 		if _, err := wal.ReplayWith(live, c, add); err != nil && !errors.Is(err, errStop) {
 			return reached, fmt.Errorf("%s: %w", live, err)
 		}

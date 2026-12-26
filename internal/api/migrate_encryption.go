@@ -11,6 +11,7 @@ import (
 	"github.com/ChromaBeast/beastdb/internal/audit"
 	"github.com/ChromaBeast/beastdb/internal/crypt"
 	"github.com/ChromaBeast/beastdb/internal/storage"
+	"github.com/ChromaBeast/beastdb/internal/wal"
 )
 
 // MigrateOptions selects the direction of an offline format change (ADR 0003):
@@ -166,6 +167,12 @@ func MigrateEncryption(dbPath, walPath string, o MigrateOptions) (MigrateResult,
 	if _, err := audit.PrepareConvert(auditDir, srcAudit, dstAudit); err != nil {
 		cleanup()
 		return res, err
+	}
+	// The new log restarts at LSN 0 under other keys: the archived history ends
+	// here. The server keeps the archive beside the data file.
+	if err := wal.ForgetArchiveHistory(filepath.Dir(dbPath)); err != nil {
+		cleanup()
+		return res, fmt.Errorf("end the WAL archive's history: %w", err)
 	}
 	if err := swapMigrated(dbPath, walPath, tmpDB, tmpWAL, res.BackupSfx, o.DeleteOriginal, dstKeys != nil, &res); err != nil {
 		return res, err

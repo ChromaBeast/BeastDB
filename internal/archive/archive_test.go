@@ -117,7 +117,7 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 	var bases []Base
 	down := true
 	var sent []string
-	copyTo := CopyTo(remote)
+	copyTo := CopyTo(remote) // stands for the destination ShipTo names
 	job := Job{
 		Archive: a, Keep: time.Hour, Rotate: e.RotateWAL,
 		Bases:    func() ([]Base, error) { return bases, nil },
@@ -157,12 +157,17 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 	}
 
 	// A new destination gets everything again.
-	job.ShipTo = "elsewhere"
+	moved := t.TempDir()
+	job.ShipTo, copyTo = "elsewhere", CopyTo(moved)
 	if err := job.once(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(sent, append(order, order...)) {
 		t.Fatalf("shipped %v after changing the destination", sent)
+	}
+	count(filepath.Join(moved, a.History()), 2)
+	if m, err := marks(filepath.Join(moved, a.History())); err != nil || len(m) != 2 {
+		t.Fatalf("times not shipped to the new destination: %v %v", m, err)
 	}
 
 	// A backup inside the window does not make older logs disposable; one that
@@ -183,5 +188,23 @@ func TestJobShipsInOrderAndPrunes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(a.Dir(), activeTimes)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCurrentHistoryRejectsInvalidValues(t *testing.T) {
+	dir := t.TempDir()
+	if h, err := CurrentHistory(dir); h != "" || err != nil {
+		t.Fatalf("never archived: %q %v", h, err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, DirName), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, content := range []string{`{}`, `null`, `{"history":"../../etc"}`, `{"history":"abcd"}`, `{"history":"zzzzzzzzzzzzzzzz"}`, `{`} {
+		if err := os.WriteFile(filepath.Join(dir, DirName, currentName), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if h, err := CurrentHistory(dir); h != "" || err == nil {
+			t.Errorf("%s: got %q %v, want an error", content, h, err)
+		}
 	}
 }

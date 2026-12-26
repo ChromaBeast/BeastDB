@@ -35,9 +35,9 @@ import (
 
 const (
 	// DirName is the archive's directory inside the data directory.
-	DirName = "wal-archive"
+	DirName = wal.ArchiveDirName
 
-	currentName = "current"
+	currentName = wal.ArchiveCurrentName
 	activeTimes = "active.times"
 	segmentExt  = ".wal"
 	timesExt    = ".times"
@@ -125,17 +125,24 @@ func Open(root string, eng Engine, key string) (*Archive, error) {
 }
 
 // CurrentHistory reads the history a data directory is archiving into, or ""
-// if it has never archived. Offline tools use it; a server has History.
+// if it has never archived. A current file that does not name a valid history
+// is an error. Offline tools use it; a server has History.
 func CurrentHistory(dataDir string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(dataDir, DirName, currentName))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
 	var c current
-	if err == nil {
-		err = json.Unmarshal(b, &c)
+	if err != nil {
+		return "", err
 	}
-	return c.History, err
+	if err := json.Unmarshal(b, &c); err != nil {
+		return "", err
+	}
+	if !validHistory(c.History) {
+		return "", fmt.Errorf("invalid WAL history %q in %s", c.History, currentName)
+	}
+	return c.History, nil
 }
 
 // History is the id of the history being written; backups record it.

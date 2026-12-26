@@ -201,7 +201,7 @@ func main() {
 		keyFile := fs.String("key-file", "", "Master key file (required for an encrypted bundle)")
 		newDir := fs.String("new-dir", "", "Restore into this NEW data directory instead of --dest: it must not exist (or be empty); never overwrites, verifies first, installs only a database that opened cleanly")
 		archiveDir := fs.String("wal-archive", "", "Roll the backup forward with the logs in this WAL archive (<data-dir>/wal-archive or its copy)")
-		liveWAL := fs.String("wal", "", "With --wal-archive: the source server's own beast.wal, for the latest changes not archived yet")
+		liveWAL := fs.String("wal", "", "With --wal-archive: the source server's own beast.wal, for the latest changes not archived yet (its wal-archive/current must be beside it)")
 		to := fs.String("to", "", "With --wal-archive: stop at this time, e.g. 2026-12-25T14:03:00+05:30 (default: the end of the archive)")
 		toLSN := fs.Uint64("to-lsn", 0, "With --wal-archive: stop after this record number")
 		_ = fs.Parse(args)
