@@ -3,7 +3,7 @@ package backup
 import (
 	"bytes"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -24,8 +24,30 @@ type Destination interface {
 	Put(ctx context.Context, id, bundleDir string) error
 }
 
-// bundleFiles are the files of a bundle; keyring.json exists only when encrypted.
-var bundleFiles = []string{"data.bin", KeyringName, "manifest.json"}
+// Files lists the files of the bundle in dir in the order to copy them: the
+// manifest last, since it marks a complete bundle. An encrypted bundle without
+// its keyring is an error, because no copy of it could be restored.
+func Files(dir string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return nil, err
+	}
+	var m Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("invalid manifest JSON: %w", err)
+	}
+	if !m.Encrypted {
+		return []string{"data.bin", "manifest.json"}, nil
+	}
+	st, err := os.Stat(filepath.Join(dir, KeyringName))
+	if err == nil && !st.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", KeyringName)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("encrypted backup cannot be restored without its keyring: %w", err)
+	}
+	return []string{"data.bin", KeyringName, "manifest.json"}, nil
+}
 
 // DirDestination copies bundles into a local or mounted directory (an NFS
 // share, a second disk). Each bundle is staged as <id>.partial, checked
@@ -44,8 +66,14 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 		return err
 	}
 	final := filepath.Join(d.Path, id)
-	if _, err := os.Stat(filepath.Join(final, "manifest.json")); err == nil {
-		return nil // already copied
+	// Already copied, so the source is not needed. A copy lacking the keyring it
+	// needs is not complete and is replaced below.
+	if _, err := Files(final); err == nil {
+		return nil
+	}
+	files, err := Files(bundleDir)
+	if err != nil {
+		return err
 	}
 	stage := final + ".partial"
 	_ = os.RemoveAll(stage)
@@ -53,11 +81,8 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 		return err
 	}
 	fail := func(err error) error { _ = os.RemoveAll(stage); return err }
-	for _, name := range bundleFiles { // manifest.json last: it marks a complete bundle
+	for _, name := range files {
 		if err := copyBundleFile(ctx, filepath.Join(bundleDir, name), filepath.Join(stage, name)); err != nil {
-			if errors.Is(err, os.ErrNotExist) && name == KeyringName {
-				continue
-			}
 			return fail(err)
 		}
 	}
@@ -129,6 +154,10 @@ const maxHookOutput = 2048
 func (e ExecDestination) Put(ctx context.Context, id, bundleDir string) error {
 	if !ValidID(id) {
 		return ErrNotFound
+	}
+	// The hook ships the whole directory; refuse a bundle it could not restore.
+	if _, err := Files(bundleDir); err != nil {
+		return err
 	}
 	timeout := e.Timeout
 	if timeout <= 0 {
