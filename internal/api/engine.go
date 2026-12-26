@@ -62,9 +62,15 @@ func (e *Engine) WALPath() string {
 }
 
 // SetReadOnly toggles read-only mode for replica nodes.
-// SetReadOnly(true) waits for the commit group in progress; once it returns no
-// client write can commit. Writes still queued are refused with
-// ErrReadOnlyReplica.
+//
+// Fencing relies on what SetReadOnly(true) guarantees. It waits for the commit
+// group in progress, and once it returns no client write is appended to the WAL
+// until read-only mode is turned off. It does not wait for writes still queued,
+// so it can return while their callers are blocked; a queued write that has not
+// been logged is refused with ErrReadOnlyReplica. A write is therefore either
+// logged, applied and acknowledged as usual, or refused; an acknowledged write
+// is never dropped. ApplyReplicatedRecord and AppendEpochMarker still append,
+// since a read-only node needs them to follow or to take over as leader.
 func (e *Engine) SetReadOnly(ro bool) {
 	e.commitMu.Lock()
 	defer e.commitMu.Unlock()

@@ -57,6 +57,7 @@
 
 * **Architecture:** Single-leader with asynchronous streaming read replicas via gRPC (`ReplicationService`).
 * **Follower Reads:** Read replicas service read-only queries (`Get`, `Scan`). Replicas strictly reject mutation operations.
+* **Fencing (read-only switch):** A leader that is fenced or steps down switches to read-only. The switch waits for the commit group in progress. Once it completes, no client write is appended to the WAL while the node stays read-only, so the final LSN a fence reports covers every client write the node has acknowledged. The switch does not wait for writes still queued: their callers may still be blocked when it completes, and any write not yet logged is rejected. Replicated records and epoch markers can still be appended to a read-only node.
 * **Replication Guarantees:** 
   - Followers verify strictly contiguous log sequence numbers (`LSN`).
   - Unfillable gaps or buffer overflows trigger an immediate visible disconnect (`ErrReplicationGap` or `ResourceExhausted`), enforcing clean catch-up replay from the leader's disk WAL.
