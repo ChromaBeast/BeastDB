@@ -20,6 +20,8 @@ service BeastDBService {
   rpc CreateIndex (CreateIndexRequest) returns (CreateIndexResponse);
   rpc ListIndexes (ListIndexesRequest) returns (ListIndexesResponse);
   rpc DropIndex (DropIndexRequest) returns (DropIndexResponse);
+  // Change feed of committed writes (docs/adr/0010-change-feed.md).
+  rpc Watch (WatchRequest) returns (stream WatchEvent);
 }
 
 // ReplicationService handles physical WAL streaming from Leader to Followers.
@@ -141,6 +143,20 @@ message DropIndexResponse {
 message KeyValueResponse {
   uint64 key = 1;
   bytes value = 2;
+}
+
+message WatchRequest {
+  uint64 start_key = 1;
+  uint64 end_key = 2;  // inclusive; 0 means no upper bound
+}
+
+// WatchEvent is one committed change set, cut down to the watched range. The
+// first event of a stream has no changes: it says the subscription is active
+// and carries the applied LSN at that moment. Later events are never empty.
+message WatchEvent {
+  uint64 lsn = 1;
+  // In the order they were applied. A delete carries no value.
+  repeated BatchOperation changes = 2;
 }
 
 message StreamWALRequest {

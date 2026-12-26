@@ -47,6 +47,7 @@ func ValidTokenRole(role string) bool {
 var methodRoles = map[string][]string{
 	"/beastdb.v1.BeastDBService/Get":              {RoleViewer, RoleWriter, RoleAdmin},
 	"/beastdb.v1.BeastDBService/Scan":             {RoleViewer, RoleWriter, RoleAdmin},
+	"/beastdb.v1.BeastDBService/Watch":            {RoleViewer, RoleWriter, RoleAdmin},
 	"/beastdb.v1.BeastDBService/Put":              {RoleWriter, RoleAdmin},
 	"/beastdb.v1.BeastDBService/Delete":           {RoleWriter, RoleAdmin},
 	"/beastdb.v1.BeastDBService/BatchWrite":       {RoleWriter, RoleAdmin},

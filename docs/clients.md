@@ -10,6 +10,7 @@ BeastDB is a server that speaks gRPC. Any language with gRPC support can use it 
 |---|---|
 | `Get`, `Put`, `Delete` | One record. `Put` and `Delete` take an optional condition |
 | `Scan` | Streams a key range, optionally filtered through a secondary index |
+| `Watch` | Streams committed changes to a key range ([ADR 0010](adr/0010-change-feed.md)) |
 | `BatchWrite` | Several writes that commit together or not at all, with optional conditions |
 | `CreateCollection`, `ListCollections`, `DropCollection` | Named key prefixes ([ADR 0002](adr/0002-collections.md)) |
 | `CreateIndex`, `ListIndexes`, `DropIndex` | Secondary indexes on a JSON field ([ADR 0006](adr/0006-secondary-indexes.md)) |
@@ -25,6 +26,34 @@ Keys are unsigned 64-bit integers and values are bytes. Guarantees and limits ar
 - Without TLS the token travels in clear text. Use plaintext only on loopback or a private network you trust.
 
 The examples below connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set. Each is followed by the change needed for TLS. A server started with `-tls-ca` also needs the client's certificate and key, `client.pem` and `client.key` below.
+
+## Watching changes
+
+`Watch` takes `start_key` and `end_key` (0 means no upper bound). The first event is empty and says the subscription is active: read after receiving it, then apply later events in order. If the stream ends with an error (`RESOURCE_EXHAUSTED` means the client read too slowly), subscribe and read again. Events can be as large as a batch, so raise the client's receive limit for large values. See [V1 semantics](v1-semantics.md) and [ADR 0010](adr/0010-change-feed.md).
+
+```go
+stream, err := client.Watch(ctx, &beastv1.WatchRequest{StartKey: 1, EndKey: 100})
+if err != nil {
+	log.Fatal(err)
+}
+// The first event is empty: the subscription is now active.
+if _, err := stream.Recv(); err != nil {
+	log.Fatal(err)
+}
+// Read the current state now, for example with Scan, so that nothing is missed.
+// Then apply each later change on top of it.
+for {
+	event, err := stream.Recv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, c := range event.Changes {
+		fmt.Println(event.Lsn, c.OpType, c.Key, len(c.Value))
+	}
+}
+```
+
+---
 
 ## Go
 
@@ -143,7 +172,6 @@ For TLS, open the channel like this instead:
 def read(path):
     with open(path, "rb") as f:
         return f.read()
-
 
 credentials = grpc.ssl_channel_credentials(
     root_certificates=read("ca.pem"),
