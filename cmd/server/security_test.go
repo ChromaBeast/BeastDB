@@ -107,3 +107,21 @@ func TestPlaintextTokenWarning(t *testing.T) {
 		})
 	}
 }
+
+func TestPlaintextPeerTokenWarning(t *testing.T) {
+	for name, tt := range map[string]struct {
+		addr, cert, ca, token string
+		warn                  bool
+	}{
+		"remote leader":   {addr: "leader:50051", token: "t", warn: true},
+		"with CA":         {addr: "leader:50051", ca: "ca.pem", token: "t"},
+		"with cert":       {addr: "leader:50051", cert: "node.pem", token: "t"},
+		"loopback leader": {addr: "127.0.0.1:50051", token: "t"},
+		"no token":        {addr: "leader:50051"},
+		"blank token":     {addr: "leader:50051", token: " "},
+	} {
+		if got := plaintextPeerTokenWarning(tt.addr, tt.cert, tt.ca, tt.token); (got != "") != tt.warn {
+			t.Errorf("%s: warning = %q, want warning %v", name, got, tt.warn)
+		}
+	}
+}

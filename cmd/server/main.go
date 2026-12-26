@@ -182,6 +182,9 @@ func main() {
 	switch cluster.Role() {
 	case replication.RoleFollower:
 		log.Printf("🔒 Node running in follower mode at epoch %d: engine write path set to read-only.", cluster.Epoch())
+		if msg := plaintextPeerTokenWarning(*leaderAddr, *tlsCert, *tlsCA, peerToken); msg != "" {
+			log.Println(msg)
+		}
 		conn, err := dialLeader(*leaderAddr)
 		if err != nil {
 			log.Fatalf("Failed to dial leader node: %v", err)
