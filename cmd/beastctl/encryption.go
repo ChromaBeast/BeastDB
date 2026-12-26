@@ -60,16 +60,21 @@ func bundleCipher(dir string, manifestEncrypted bool, keyFile string) (*storage.
 	if keyFile == "" {
 		return nil, nil
 	}
+	keys, err := bundleKeys(dir, keyFile)
+	if err != nil {
+		return nil, err
+	}
+	return storage.NewPageCipher(keys.PageAEAD(), keys.ID), nil
+}
+
+// bundleKeys unwraps the data key of an encrypted bundle.
+func bundleKeys(dir, keyFile string) (*crypt.Keys, error) {
 	master, err := crypt.ReadMasterKey(keyFile)
 	if err != nil {
 		return nil, err
 	}
 	defer crypt.Zero(master)
-	keys, err := crypt.OpenKeyringFile(filepath.Join(dir, "keyring.json"), master)
-	if err != nil {
-		return nil, err
-	}
-	return storage.NewPageCipher(keys.PageAEAD(), keys.ID), nil
+	return crypt.OpenKeyringFile(filepath.Join(dir, "keyring.json"), master)
 }
 
 // runRewrap changes the master key by re-wrapping the data key in the keyring.

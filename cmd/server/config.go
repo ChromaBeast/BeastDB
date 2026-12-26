@@ -33,6 +33,14 @@ func getEnvInt(key string, fallback int) int {
 	return fallback
 }
 
+// getEnvDuration returns the duration environment variable or the fallback.
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil {
+		return d
+	}
+	return fallback
+}
+
 // loadOrGenerateSessionSecret retrieves secret from env or persists to <dataDir>/session.key.
 func loadOrGenerateSessionSecret(dataDir string) ([]byte, error) {
 	// 1. Check BEASTDB_SESSION_SECRET env var

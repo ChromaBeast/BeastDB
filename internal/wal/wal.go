@@ -18,6 +18,7 @@ type WAL struct {
 	currentLSN  uint64
 	syncOnWrite bool
 	cipher      *Cipher // nil for a plaintext log (ADR 0003)
+	archiver    func(path string, lastLSN uint64) error
 
 	syncMu    sync.Mutex // serializes fsyncs; guards syncedLSN
 	syncedLSN uint64     // highest LSN known to be fsynced

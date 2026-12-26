@@ -159,17 +159,24 @@ func (e ExecDestination) Put(ctx context.Context, id, bundleDir string) error {
 	if _, err := Files(bundleDir); err != nil {
 		return err
 	}
+	return e.run(ctx, bundleDir, id, "BEASTDB_BACKUP_DIR="+bundleDir, "BEASTDB_BACKUP_ID="+id)
+}
+
+// PutFile runs the program for a single file, as `program <file> <name>` with
+// BEASTDB_FILE and BEASTDB_NAME set. WAL archiving uses it with its own program.
+func (e ExecDestination) PutFile(ctx context.Context, path, name string) error {
+	return e.run(ctx, path, name, "BEASTDB_FILE="+path, "BEASTDB_NAME="+name)
+}
+
+func (e ExecDestination) run(ctx context.Context, path, name string, env ...string) error {
 	timeout := e.Timeout
 	if timeout <= 0 {
 		timeout = 30 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, e.Program, bundleDir, id)
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME"),
-		"BEASTDB_BACKUP_DIR=" + bundleDir, "BEASTDB_BACKUP_ID=" + id,
-	}
+	cmd := exec.CommandContext(ctx, e.Program, path, name)
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}, env...)
 	var out limitedBuffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Run(); err != nil {

@@ -1,12 +1,14 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/ChromaBeast/beastdb/internal/storage"
+	"github.com/ChromaBeast/beastdb/internal/wal"
 )
 
 // installMigratedFiles replaces the database at dbPath with the closed,
@@ -33,8 +35,14 @@ func installMigratedFiles(dbPath, walPath, tmpDB, tmpWAL, suffix string) error {
 		}
 	}
 	syncDirOf(dbPath)
+	// The old log is about to be dropped, so the archived history ends here.
+	putBack, err := wal.SuspendArchiveHistory(filepath.Dir(dbPath))
+	if err != nil {
+		return fmt.Errorf("end the WAL archive's history: %w", err)
+	}
 	if err := os.Rename(tmpDB, dbPath); err != nil {
-		return fmt.Errorf("install migrated database: %w", err)
+		// The old database and its log are still the ones in use.
+		return errors.Join(fmt.Errorf("install migrated database: %w", err), putBack())
 	}
 	syncDirOf(dbPath)
 
