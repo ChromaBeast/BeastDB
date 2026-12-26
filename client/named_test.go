@@ -91,7 +91,7 @@ func TestNamedKeyAndIndexes(t *testing.T) {
 	if got := listIDs(t, n, client.ListOptions{Filter: client.AtLeast("age", client.Int(18))}); !slices.Equal(got, []string{"<old>"}) {
 		t.Fatalf("by field: %v", got)
 	}
-	if got := listIDs(t, n, client.ListOptions{Filter: client.Equal("id", client.String("<old>"))}); len(got) != 1 {
+	if got := listIDs(t, n, client.ListOptions{Filter: client.Equal("id", client.String("<old>"))}); !slices.Equal(got, []string{"<old>"}) {
 		t.Fatalf("by id: %v", got)
 	}
 
@@ -142,9 +142,18 @@ func TestNamedForeignRecord(t *testing.T) {
 	check(t, c.Put(ctx, key, []byte(`{"id":"a"}`)))
 	wantErr(t, n.Put(ctx, "a", nil), client.ErrNotEnvelope)
 	wantErr(t, n.Create(ctx, "a", nil), client.ErrNotEnvelope)
+	reported := false
 	for _, err := range n.List(ctx, client.ListOptions{}) {
+		reported = true
 		wantErr(t, err, client.ErrNotEnvelope)
 	}
+	if !reported {
+		t.Fatal("List did not report the foreign record")
+	}
+	// A repeated member is foreign too: indexes and Named would read it differently.
+	check(t, c.Put(ctx, key, []byte(`{"id":"b","id":"a","value":1}`)))
+	_, err = n.Get(ctx, "a")
+	wantErr(t, err, client.ErrNotEnvelope)
 }
 
 func TestNamedConcurrency(t *testing.T) {

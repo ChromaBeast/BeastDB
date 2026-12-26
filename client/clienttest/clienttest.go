@@ -47,7 +47,14 @@ func WithRoleToken(token, role string) Option {
 
 // WithTLS serves TLS with cfg. Set cfg.ClientAuth for mutual TLS. Clients must
 // be given the matching TLS options, so use Start and Server.Dial.
-func WithTLS(cfg *tls.Config) Option { return func(c *config) { c.tls = cfg } }
+// A nil config panics, so that a test meant to cover TLS cannot silently run
+// in plaintext.
+func WithTLS(cfg *tls.Config) Option {
+	if cfg == nil {
+		panic("clienttest: WithTLS needs a TLS config")
+	}
+	return func(c *config) { c.tls = cfg }
+}
 
 // Server is a running test server.
 type Server struct {

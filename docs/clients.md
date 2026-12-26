@@ -24,7 +24,7 @@ Keys are unsigned 64-bit integers and values are bytes. Guarantees and limits ar
 - A server started with `-tls-cert` and `-tls-key` accepts TLS 1.3 only. With `-tls-ca` it also requires a client certificate.
 - Without TLS the token travels in clear text. Use plaintext only on loopback or a private network you trust.
 
-The examples below connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set. Each is followed by the change needed for TLS. A server started with `-tls-ca` also needs the client's certificate and key, `client.pem` and `client.key` below.
+The raw gRPC examples further down connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set. Each is followed by the change needed for TLS. A server started with `-tls-ca` also needs the client's certificate and key, `client.pem` and `client.key` below.
 
 ## Official Go client
 
@@ -43,7 +43,11 @@ if err := c.PutIf(ctx, 42, []byte("hello"), client.IfAbsent()); err != nil &&
 	!errors.Is(err, client.ErrPreconditionFailed) {
 	return err
 }
-value, err := c.Get(ctx, 42) // errors.Is(err, client.ErrNotFound) if missing
+value, err := c.Get(ctx, 42)
+if err != nil {
+	return err // errors.Is(err, client.ErrNotFound) if the key is missing
+}
+fmt.Println(string(value))
 
 for rec, err := range c.Scan(ctx, client.ScanOptions{Start: 1, End: 100, Limit: 10}) {
 	if err != nil {
@@ -73,9 +77,31 @@ if err := users.Create(ctx, "u1", []byte(`{"age":30}`)); err != nil {
 	return err
 }
 err = c.CreateIndex(ctx, client.IndexSpec{Name: "users_age", Collection: "users", Field: "value.age", Type: client.IntIndex})
-// The index builds in the background; queries return client.ErrIndexBuilding until it is ready.
+if err != nil && !errors.Is(err, client.ErrAlreadyExists) {
+	return err
+}
+// The index builds in the background: wait until it is ready.
+for ready := false; !ready; {
+	indexes, err := c.ListIndexes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ix := range indexes {
+		ready = ready || ix.Name == "users_age" && ix.Ready
+	}
+	if !ready {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
 for doc, err := range users.List(ctx, client.ListOptions{Filter: client.AtLeast("users_age", client.Int(18))}) {
-	// ...
+	if err != nil {
+		return err
+	}
+	fmt.Println(doc.ID, string(doc.Value))
 }
 ```
 

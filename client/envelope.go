@@ -40,8 +40,8 @@ func encodeEnvelope(id string, value []byte) []byte {
 
 // decodeEnvelope reverses encodeEnvelope.
 func decodeEnvelope(raw []byte) (id string, value []byte, ok bool) {
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || len(fields) != 2 {
+	fields, ok := uniqueFields(raw)
+	if !ok || len(fields) != 2 {
 		return "", nil, false
 	}
 	var idp *string
@@ -57,4 +57,30 @@ func decodeEnvelope(raw []byte) (id string, value []byte, ok bool) {
 	}
 	b, err := base64.StdEncoding.DecodeString(*data)
 	return *idp, b, err == nil
+}
+
+// uniqueFields splits a JSON object into its members. It refuses a repeated
+// name: a map would keep the last value while index filters read the first.
+func uniqueFields(raw []byte) (map[string]json.RawMessage, bool) {
+	if !json.Valid(raw) {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	fields := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		name, isName := t.(string)
+		if _, seen := fields[name]; err != nil || !isName || seen {
+			return nil, false
+		}
+		var v json.RawMessage
+		if dec.Decode(&v) != nil {
+			return nil, false
+		}
+		fields[name] = v
+	}
+	return fields, true
 }
