@@ -84,6 +84,7 @@ beastctl import  --file export.json                            # Bulk load recor
 beastctl seed    --file examples/fixtures/seed.json            # Load fixtures with partition stats
 beastctl collections create --name users                       # Named collection (key prefix)
 beastctl index create --name by-age --collection users --field age --type int
+beastctl index create --name by-email --collection users --field email --type string --unique
 beastctl scan --index by-age --gte 21 --lte 30 --limit 50    # Filtered scan through the index
 beastctl get     --key 72057594037927936                       # Point read by 64-bit key
 beastctl put     --key 72057594037927936 --value '{"name":"x"}' # Write a record

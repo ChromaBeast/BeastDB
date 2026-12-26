@@ -48,6 +48,7 @@ func printUsage() {
 	fmt.Println("  beastctl get --key 72057594037927936")
 	fmt.Println("  beastctl collections create --name users")
 	fmt.Println("  beastctl index create --name by-age --collection users --field age --type int")
+	fmt.Println("  beastctl index create --name by-email --collection users --field email --type string --unique")
 	fmt.Println("  beastctl scan --index by-age --gte 21 --lte 30 --limit 50")
 }
 
@@ -142,12 +143,13 @@ func main() {
 		collection := fs.String("collection", "", "create: collection to index")
 		field := fs.String("field", "", "create: dotted JSON field path, e.g. address.city")
 		typ := fs.String("type", "", `create: "int" or "string"`)
+		unique := fs.Bool("unique", false, "create: reject writes that would duplicate a value")
 		if len(args) < 1 {
 			fmt.Println("Usage: beastctl index <list|create|drop> [flags]")
 			os.Exit(1)
 		}
 		_ = fs.Parse(args[1:])
-		handleErr(runIndexCmd(*addr, args[0], *name, *collection, *field, *typ))
+		handleErr(runIndexCmd(*addr, args[0], *name, *collection, *field, *typ, *unique))
 
 	case "scan":
 		fs := flag.NewFlagSet("scan", flag.ExitOnError)

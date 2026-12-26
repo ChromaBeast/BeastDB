@@ -141,7 +141,7 @@ export function QueryView({ onNotice }: ViewProps) {
               >
                 <option value="">Choose an index…</option>
                 {indexes.map((i) => (
-                  <option key={i.name} value={i.name}>{i.name} — {i.collection || `0x${i.prefix.toString(16)}`}.{i.field} ({i.type}){i.state === "ready" ? "" : " · building"}</option>
+                  <option key={i.name} value={i.name}>{i.name} — {i.collection || `0x${i.prefix.toString(16)}`}.{i.field} ({i.type}){i.state === "ready" ? "" : ` · ${i.state}`}</option>
                 ))}
               </select>
               <select

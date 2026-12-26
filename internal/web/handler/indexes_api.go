@@ -32,6 +32,8 @@ type IndexEntry struct {
 	Skipped    int    `json:"skipped"`
 	Examined   int64  `json:"examined"`
 	CreatedAt  int64  `json:"createdAt"`
+	Unique     bool   `json:"unique"`
+	Error      string `json:"error,omitempty"`
 }
 
 func kindName(kind int) string {
@@ -43,7 +45,7 @@ func kindName(kind int) string {
 
 func toIndexEntry(i api.IndexInfo) IndexEntry {
 	return IndexEntry{Name: i.Name, Collection: i.Collection, Prefix: i.Prefix, Field: i.Field, Type: kindName(i.Kind),
-		State: i.State, Entries: i.Entries, Skipped: i.Skipped, Examined: i.Examined, CreatedAt: i.CreatedAt}
+		State: i.State, Entries: i.Entries, Skipped: i.Skipped, Examined: i.Examined, CreatedAt: i.CreatedAt, Unique: i.Unique, Error: i.Error}
 }
 
 // IndexesHandler serves /api/indexes: GET lists (any signed-in user),
@@ -118,7 +120,7 @@ func writeIndexError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, api.ErrInvalidIndex), errors.Is(err, api.ErrInvalidCollectionName), errors.Is(err, api.ErrIndexFilter):
 		http.Error(w, err.Error(), http.StatusBadRequest)
-	case errors.Is(err, api.ErrIndexExists), errors.Is(err, api.ErrConditionFailed), errors.Is(err, api.ErrIndexBuilding):
+	case errors.Is(err, api.ErrIndexExists), errors.Is(err, api.ErrConditionFailed), errors.Is(err, api.ErrIndexBuilding), errors.Is(err, api.ErrIndexFailed):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, api.ErrIndexNotFound), errors.Is(err, api.ErrCollectionNotFound):
 		http.Error(w, err.Error(), http.StatusNotFound)

@@ -70,6 +70,9 @@ func (e *Engine) stageBatch(ops []BatchOperation, conds []KeyCondition) error {
 			walOps[i].Type = wal.OpPut
 		}
 	}
+	if err := e.checkUnique(staged); err != nil {
+		return err
+	}
 	payload, err := wal.EncodeBatchPayload(walOps)
 	if err != nil {
 		return err

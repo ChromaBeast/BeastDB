@@ -36,6 +36,7 @@ func indexInfoToProto(i IndexInfo) *beastv1.IndexInfo {
 		Name: i.Name, Collection: i.Collection, Prefix: uint32(i.Prefix), Field: i.Field,
 		Type: kindToProto(i.Kind), State: i.State, Entries: uint64(i.Entries),
 		Skipped: uint64(i.Skipped), Examined: uint64(i.Examined), CreatedAt: i.CreatedAt,
+		Unique: i.Unique, Error: i.Error,
 	}
 }
 
@@ -48,7 +49,7 @@ func indexStatus(err error, op string) error {
 		return status.Error(codes.AlreadyExists, err.Error())
 	case errors.Is(err, ErrIndexNotFound), errors.Is(err, ErrCollectionNotFound):
 		return status.Error(codes.NotFound, err.Error())
-	case errors.Is(err, ErrIndexBuilding):
+	case errors.Is(err, ErrIndexBuilding), errors.Is(err, ErrIndexFailed):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrTooManyIndexes):
 		return status.Error(codes.ResourceExhausted, err.Error())
@@ -65,7 +66,7 @@ func (s *GRPCServer) CreateIndex(ctx context.Context, req *beastv1.CreateIndexRe
 	if kind == 0 {
 		return nil, status.Error(codes.InvalidArgument, "type must be INDEX_TYPE_INT or INDEX_TYPE_STRING")
 	}
-	if _, err := s.engine.CreateIndex(req.Name, req.Collection, req.Field, kind); err != nil {
+	if _, err := s.engine.CreateIndexWithOptions(req.Name, req.Collection, req.Field, kind, IndexOptions{Unique: req.Unique}); err != nil {
 		return nil, indexStatus(err, "create index")
 	}
 	infos, err := s.engine.ListIndexes()

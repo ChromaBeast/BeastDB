@@ -712,11 +712,13 @@ type IndexInfo struct {
 	Prefix        uint32                 `protobuf:"varint,3,opt,name=prefix,proto3" json:"prefix,omitempty"`
 	Field         string                 `protobuf:"bytes,4,opt,name=field,proto3" json:"field,omitempty"` // dotted JSON object path
 	Type          IndexType              `protobuf:"varint,5,opt,name=type,proto3,enum=beastdb.v1.IndexType" json:"type,omitempty"`
-	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`        // "building" or "ready"
+	State         string                 `protobuf:"bytes,6,opt,name=state,proto3" json:"state,omitempty"`        // "building", "ready" or "failed"
 	Entries       uint64                 `protobuf:"varint,7,opt,name=entries,proto3" json:"entries,omitempty"`   // records currently indexed
 	Skipped       uint64                 `protobuf:"varint,8,opt,name=skipped,proto3" json:"skipped,omitempty"`   // records in the collection not indexable (not JSON, field missing or wrong type)
 	Examined      uint64                 `protobuf:"varint,9,opt,name=examined,proto3" json:"examined,omitempty"` // records examined by the background build
 	CreatedAt     int64                  `protobuf:"varint,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Unique        bool                   `protobuf:"varint,11,opt,name=unique,proto3" json:"unique,omitempty"` // no two indexable records may share a value (ADR 0011)
+	Error         string                 `protobuf:"bytes,12,opt,name=error,proto3" json:"error,omitempty"`    // why the index failed or its build stopped; empty otherwise
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -821,12 +823,28 @@ func (x *IndexInfo) GetCreatedAt() int64 {
 	return 0
 }
 
+func (x *IndexInfo) GetUnique() bool {
+	if x != nil {
+		return x.Unique
+	}
+	return false
+}
+
+func (x *IndexInfo) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 type CreateIndexRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Collection    string                 `protobuf:"bytes,2,opt,name=collection,proto3" json:"collection,omitempty"`
-	Field         string                 `protobuf:"bytes,3,opt,name=field,proto3" json:"field,omitempty"`
-	Type          IndexType              `protobuf:"varint,4,opt,name=type,proto3,enum=beastdb.v1.IndexType" json:"type,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Name       string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Collection string                 `protobuf:"bytes,2,opt,name=collection,proto3" json:"collection,omitempty"`
+	Field      string                 `protobuf:"bytes,3,opt,name=field,proto3" json:"field,omitempty"`
+	Type       IndexType              `protobuf:"varint,4,opt,name=type,proto3,enum=beastdb.v1.IndexType" json:"type,omitempty"`
+	// Reject writes that would give two records the same value (ADR 0011).
+	Unique        bool `protobuf:"varint,5,opt,name=unique,proto3" json:"unique,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -887,6 +905,13 @@ func (x *CreateIndexRequest) GetType() IndexType {
 		return x.Type
 	}
 	return IndexType_INDEX_TYPE_UNSPECIFIED
+}
+
+func (x *CreateIndexRequest) GetUnique() bool {
+	if x != nil {
+		return x.Unique
+	}
+	return false
 }
 
 type CreateIndexResponse struct {
@@ -2448,7 +2473,7 @@ const file_beastdb_proto_rawDesc = "" +
 	"\x05index\x18\x01 \x01(\tR\x05index\x12&\n" +
 	"\x02eq\x18\x02 \x01(\v2\x16.beastdb.v1.IndexValueR\x02eq\x12(\n" +
 	"\x03gte\x18\x03 \x01(\v2\x16.beastdb.v1.IndexValueR\x03gte\x12(\n" +
-	"\x03lte\x18\x04 \x01(\v2\x16.beastdb.v1.IndexValueR\x03lte\"\x9d\x02\n" +
+	"\x03lte\x18\x04 \x01(\v2\x16.beastdb.v1.IndexValueR\x03lte\"\xcb\x02\n" +
 	"\tIndexInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +
@@ -2463,14 +2488,17 @@ const file_beastdb_proto_rawDesc = "" +
 	"\bexamined\x18\t \x01(\x04R\bexamined\x12\x1d\n" +
 	"\n" +
 	"created_at\x18\n" +
-	" \x01(\x03R\tcreatedAt\"\x89\x01\n" +
+	" \x01(\x03R\tcreatedAt\x12\x16\n" +
+	"\x06unique\x18\v \x01(\bR\x06unique\x12\x14\n" +
+	"\x05error\x18\f \x01(\tR\x05error\"\xa1\x01\n" +
 	"\x12CreateIndexRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1e\n" +
 	"\n" +
 	"collection\x18\x02 \x01(\tR\n" +
 	"collection\x12\x14\n" +
 	"\x05field\x18\x03 \x01(\tR\x05field\x12)\n" +
-	"\x04type\x18\x04 \x01(\x0e2\x15.beastdb.v1.IndexTypeR\x04type\"B\n" +
+	"\x04type\x18\x04 \x01(\x0e2\x15.beastdb.v1.IndexTypeR\x04type\x12\x16\n" +
+	"\x06unique\x18\x05 \x01(\bR\x06unique\"B\n" +
 	"\x13CreateIndexResponse\x12+\n" +
 	"\x05index\x18\x01 \x01(\v2\x15.beastdb.v1.IndexInfoR\x05index\"\x14\n" +
 	"\x12ListIndexesRequest\"F\n" +

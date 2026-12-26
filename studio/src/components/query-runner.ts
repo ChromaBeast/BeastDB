@@ -88,6 +88,7 @@ export async function runQuery(p: QueryParams, indexes: IndexEntry[] = []): Prom
   if (p.mode === "filter") {
     const idx = indexes.find((i) => i.name === p.indexName);
     if (!idx) throw new Error("Choose an index.");
+    if (idx.state === "failed") throw new Error(`Index "${idx.name}" failed to build (${idx.error ?? "duplicate values"}). Remove the duplicate records, then drop and recreate it.`);
     if (idx.state !== "ready") throw new Error(`Index "${idx.name}" is still building; try again when it is ready.`);
     const { params } = buildFilterQuery({
       index: idx, op: p.op, value: p.value, value2: p.value2, limit: posInt("Limit", p.limit, 500),

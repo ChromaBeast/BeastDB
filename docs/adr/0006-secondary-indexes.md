@@ -82,11 +82,11 @@ No performance comparison with other databases is claimed. The only claims are t
 
 ### API surface
 
-gRPC (additive; old clients unaffected): `CreateIndex`, `ListIndexes`, `DropIndex`, and the optional `filter` on `ScanRequest`. `ListIndexes` is viewer/writer/admin; create and drop are admin only. HTTP: `/api/indexes` (GET any signed-in user; POST and DELETE admin only, audited), and `/api/records` accepts the same filter fields. `ListIndexes` reports name, collection, field, type, state (`building`/`ready`), indexed entry count, skipped count and build progress; Studio shows only those fields.
+gRPC (additive; old clients unaffected): `CreateIndex`, `ListIndexes`, `DropIndex`, and the optional `filter` on `ScanRequest`. `ListIndexes` is viewer/writer/admin; create and drop are admin only. HTTP: `/api/indexes` (GET any signed-in user; POST and DELETE admin only, audited), and `/api/records` accepts the same filter fields. `ListIndexes` reports name, collection, field, type, state (`building`/`ready`, or `failed` for a unique index), indexed entry count, skipped count and build progress; Studio shows only those fields.
 
 ## Limits (this slice)
 
-- Single field, `int` and `string` only; no floats, bools, arrays, composite or unique indexes.
+- Single field, `int` and `string` only; no floats, bools, arrays or composite indexes. Unique indexes were added by [ADR 0011](0011-unique-indexes.md).
 - Entries live in RAM (roughly 40-60 bytes per indexed record plus the string length); 32 indexes per database.
 - Index unavailable after restart until rebuilt; a leader promoted by ADR 0004 rebuilds from its own data.
 - Filtered Scan is key-ordered and materialises the match set per call.
