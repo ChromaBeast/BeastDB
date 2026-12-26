@@ -293,7 +293,7 @@ func TestPartitionHealFencesOldLeader(t *testing.T) {
 	}
 
 	leader.heal()
-	if !waitUntil(t, func() bool { return leader.cluster.Role() == RoleFenced }) {
+	if !waitUntil(t, func() bool { return leader.isFenced() }) {
 		t.Fatal("old leader was not fenced after the partition healed")
 	}
 	if err := leader.engine.Put(3, []byte("after-heal")); !errors.Is(err, api.ErrReadOnlyReplica) {
@@ -324,7 +324,7 @@ func TestOldLeaderRestartedAfterPromotionIsFenced(t *testing.T) {
 	}
 
 	back := startTNode(t, "leader", ldir, RoleLeader, addr)
-	if !waitUntil(t, func() bool { return back.cluster.Role() == RoleFenced }) {
+	if !waitUntil(t, func() bool { return back.isFenced() }) {
 		t.Fatal("restarted old leader stayed a leader")
 	}
 	if err := back.engine.Put(9, []byte("x")); !errors.Is(err, api.ErrReadOnlyReplica) {

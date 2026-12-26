@@ -103,6 +103,12 @@ func (n *tnode) follow(leaderAddr string) *FollowerClient {
 	return f
 }
 
+// isFenced reports that fencing has finished. The role is persisted just before
+// the engine is frozen, so the role alone can be seen a moment too early.
+func (n *tnode) isFenced() bool {
+	return n.cluster.Role() == RoleFenced && n.engine.IsReadOnly()
+}
+
 // hasKey reports whether key holds want on this node.
 func (n *tnode) hasKey(key uint64, want string) bool {
 	v, ok, err := n.engine.Get(key)
