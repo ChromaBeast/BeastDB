@@ -49,6 +49,8 @@ func (e *Engine) Checkpoint() error { return e.checkpoint(false) }
 func (e *Engine) checkpoint(onlyIfRecords bool) error {
 	e.imageMu.Lock() // not while a snapshot is copying the data file
 	defer e.imageMu.Unlock()
+	e.commitMu.Lock() // the log must not be ahead of memory (see commitMu)
+	defer e.commitMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.failed != nil {
@@ -60,9 +62,9 @@ func (e *Engine) checkpoint(onlyIfRecords bool) error {
 		}
 	}
 
-	// Writes are applied in memory only inside a commit group that fsyncs before
-	// releasing e.mu, so nothing un-synced can exist here; sync anyway so data
-	// pages are never flushed ahead of their WAL records.
+	// Writes are applied in memory only after their group's fsync, so nothing
+	// un-synced can exist here; sync anyway so data pages are never flushed
+	// ahead of their WAL records.
 	if err := e.wal.SyncIfEnabled(); err != nil {
 		return fmt.Errorf("checkpoint sync wal: %w", err)
 	}

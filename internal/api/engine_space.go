@@ -12,9 +12,13 @@ import (
 // replays it; all further writes are refused until then.
 func (e *Engine) halt(err error) error {
 	if e.failed == nil {
-		e.failed = fmt.Errorf("engine halted, restart to replay WAL: %w", err)
+		e.failed = haltError(err)
 	}
 	return e.failed
+}
+
+func haltError(err error) error {
+	return fmt.Errorf("engine halted, restart to replay WAL: %w", err)
 }
 
 // insertTuple stores value in a data page, reusing dead space before growing the file.

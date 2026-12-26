@@ -56,6 +56,8 @@ func (e *Engine) CreateSnapshot(destDir string) (string, error) {
 // file's path. This is the only part of a snapshot that pauses the engine; its
 // length depends on the dirty pages to flush, not on the size of the file.
 func (e *Engine) checkpointForSnapshot() (string, error) {
+	e.commitMu.Lock() // the log must not be ahead of memory (see commitMu)
+	defer e.commitMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.failed != nil {

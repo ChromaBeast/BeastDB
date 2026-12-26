@@ -36,7 +36,7 @@
 
 ### Conditional writes: `Put`/`Delete` with `Condition`, `BatchWrite` with `conditions`
 * **Conditions:** `ABSENT` (key must not exist), `PRESENT` (key must exist), `VALUE_EQUALS` (key must exist with exactly the given bytes). Omitted or `NONE` means unconditional.
-* **Atomicity:** The check and the write happen under the same exclusive engine lock, so no other writer can interleave. For batches, every condition is evaluated before any operation applies: all hold and the whole batch commits, or none is written.
+* **Atomicity:** Writes are checked and logged one at a time in commit order, and each check sees every write before it, so no other writer can interleave. For batches, every condition is evaluated before any operation applies: all hold and the whole batch commits, or none is written.
 * **Failure:** gRPC status `ABORTED` ("precondition failed"); the caller should re-read and retry. Read-only replicas still return `FAILED_PRECONDITION`.
 * **Durability and replication:** Only the resulting mutation is logged (a normal `OpPut`/`OpDelete`/`OpBatch` frame). Preconditions are never re-evaluated on recovery or on followers.
 * **Scope:** Single node, single leader. A compare-and-swap loop (`Get`, then `Put` with `VALUE_EQUALS`) is safe across any number of client processes writing to the same leader.
@@ -57,6 +57,7 @@
 
 * **Architecture:** Single-leader with asynchronous streaming read replicas via gRPC (`ReplicationService`).
 * **Follower Reads:** Read replicas service read-only queries (`Get`, `Scan`). Replicas strictly reject mutation operations.
+* **Fencing (read-only switch):** A leader that is fenced or steps down switches to read-only. The switch waits for the commit group in progress. Once it completes, no client write is appended to the WAL while the node stays read-only, so the final LSN a fence reports covers every client write the node has acknowledged. The switch does not wait for writes still queued: their callers may still be blocked when it completes, and any write not yet logged is rejected. Replicated records and epoch markers can still be appended to a read-only node.
 * **Replication Guarantees:** 
   - Followers verify strictly contiguous log sequence numbers (`LSN`).
   - Unfillable gaps or buffer overflows trigger an immediate visible disconnect (`ErrReplicationGap` or `ResourceExhausted`), enforcing clean catch-up replay from the leader's disk WAL.
@@ -87,7 +88,7 @@ Authentication is a Bearer token: the static `--api-token` (treated as `admin`) 
 
 | Component | Supported Version / Target | Notes |
 |---|---|---|
-| **Go Runtime** | Go 1.26.x (pinned in go.mod) | Required for building engine and CLI binaries |
+| **Go Runtime** | Go 1.27.4 or later (see go.mod) | Required for building engine and CLI binaries |
 | **Node / Bun** | Bun 1.1+, Node.js 20 LTS | Required for Studio build and web assets |
 | **Linux** | Ubuntu 22.04+, Debian 12+, RHEL 9+ | Recommended for primary production deployments |
 | **Windows** | Windows 10/11, Windows Server 2019+ | Fully supported; test suite validated |

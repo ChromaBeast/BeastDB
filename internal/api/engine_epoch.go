@@ -14,26 +14,18 @@ func (e *Engine) AppendEpochMarker(epoch uint64) (uint64, error) {
 	var lsn uint64
 	err := e.commitReplicated(func() error {
 		var err error
-		lsn, err = e.epochLocked(wal.EncodeEpoch(epoch))
+		lsn, err = e.stageEpoch(wal.EncodeEpoch(epoch))
 		return err
 	})
 	return lsn, err
 }
 
-// epochLocked logs an epoch marker exactly as given. It changes no data.
-func (e *Engine) epochLocked(value []byte) (uint64, error) {
-	if e.failed != nil {
-		return 0, e.failed
-	}
+// stageEpoch logs an epoch marker exactly as given. It changes no data.
+func (e *Engine) stageEpoch(value []byte) (uint64, error) {
 	if _, ok := wal.DecodeEpoch(value); !ok {
 		return 0, wal.ErrBadEpochMarker
 	}
-	lsn, err := e.wal.Append(wal.OpEpoch, nil, value)
-	if err != nil {
-		return 0, e.halt(err)
-	}
-	e.queueNotify(lsn, wal.OpEpoch, nil, value)
-	return lsn, nil
+	return e.stage(stagedRecord{opType: wal.OpEpoch, value: value})
 }
 
 // EpochMarks lists the epoch markers still in this node's WAL (the active log

@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"github.com/ChromaBeast/beastdb/internal/index"
 	"github.com/ChromaBeast/beastdb/internal/wal"
 )
 
@@ -28,7 +27,7 @@ type BatchOperation struct {
 	Value []byte
 }
 
-// BatchWrite executes an atomic batch of put/delete operations under exclusive engine locking.
+// BatchWrite executes an atomic batch of put/delete operations.
 // All operations are logged in a single WAL record with a single CRC32 checksum, ensuring
 // that all operations commit together or none do.
 func (e *Engine) BatchWrite(ops []BatchOperation) error {
@@ -36,9 +35,9 @@ func (e *Engine) BatchWrite(ops []BatchOperation) error {
 }
 
 // BatchWriteIf is BatchWrite gated by preconditions: every condition is evaluated
-// under the same exclusive lock before any operation applies, so either all
-// conditions hold and the whole batch commits, or ErrConditionFailed is returned
-// and nothing is written.
+// in commit order before any operation is logged, so either all conditions hold
+// and the whole batch commits, or ErrConditionFailed is returned and nothing is
+// written.
 func (e *Engine) BatchWriteIf(ops []BatchOperation, conds []KeyCondition) error {
 	if e.IsReadOnly() {
 		return ErrReadOnlyReplica
@@ -50,68 +49,31 @@ func (e *Engine) BatchWriteIf(ops []BatchOperation, conds []KeyCondition) error 
 		return err
 	}
 
-	return e.commit(func() error { return e.batchWriteLocked(ops, conds) })
+	return e.commit(func() error { return e.stageBatch(ops, conds) })
 }
 
-// batchWriteLocked runs under e.mu inside the group-commit pipeline.
-func (e *Engine) batchWriteLocked(ops []BatchOperation, conds []KeyCondition) error {
-	if e.failed != nil {
-		return e.failed
-	}
+// stageBatch checks conds and stages ops as one WAL record.
+func (e *Engine) stageBatch(ops []BatchOperation, conds []KeyCondition) error {
 	for _, c := range conds {
-		if err := e.checkConditionLocked(c.Key, c.Cond); err != nil {
+		if err := e.checkCondition(c.Key, c.Cond); err != nil {
 			return err
 		}
 	}
-
-	// 1. Serialize all operations into a single atomic WAL batch payload
 	walOps := make([]wal.BatchOp, len(ops))
+	staged := make([]stagedOp, len(ops))
 	for i, op := range ops {
-		keyBytes := make([]byte, 8)
-		binary.LittleEndian.PutUint64(keyBytes, op.Key)
-
-		var opType byte
+		k := make([]byte, 8)
+		binary.LittleEndian.PutUint64(k, op.Key)
+		walOps[i] = wal.BatchOp{Type: wal.OpDelete, Key: k, Value: op.Value}
+		staged[i] = stagedOp{key: op.Key, value: op.Value, del: op.Type != BatchOpPut}
 		if op.Type == BatchOpPut {
-			opType = wal.OpPut
-		} else {
-			opType = wal.OpDelete
-		}
-
-		walOps[i] = wal.BatchOp{
-			Type:  opType,
-			Key:   keyBytes,
-			Value: op.Value,
+			walOps[i].Type = wal.OpPut
 		}
 	}
-
 	payload, err := wal.EncodeBatchPayload(walOps)
 	if err != nil {
 		return err
 	}
-
-	// 2. Commit the entire batch atomically to the WAL
-	lsn, err := e.wal.Append(wal.OpBatch, nil, payload)
-	if err != nil {
-		return e.halt(err)
-	}
-
-	// 3. Apply each mutation to the buffer pool, B+ Tree, and secondary index
-	for _, op := range ops {
-		if op.Type == BatchOpPut {
-			if err := e.applyPutInMemory(op.Key, op.Value); err != nil {
-				return e.halt(err)
-			}
-			e.indexValueLocked(op.Key, op.Value)
-		} else {
-			if err := e.applyDeleteInMemory(op.Key); err != nil && err != index.ErrKeyNotFound {
-				return e.halt(err)
-			}
-			e.unindexValueLocked(op.Key)
-		}
-	}
-
-	// 4. Notify replication observer of the atomic batch commit as a single unit
-	e.queueNotify(lsn, wal.OpBatch, nil, payload)
-
-	return nil
+	_, err = e.stage(stagedRecord{opType: wal.OpBatch, value: payload, ops: staged})
+	return err
 }
