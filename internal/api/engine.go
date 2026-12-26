@@ -28,11 +28,17 @@ type Engine struct {
 	mu             sync.RWMutex
 	// imageMu serialises everything that writes the data file after open:
 	// Checkpoint, Close and CreateSnapshot (which holds it while it copies the
-	// file). Lock order: imageMu, then mu.
-	imageMu      sync.Mutex
-	snapshotHook func()          // tests only; see CreateSnapshot
-	cq           committer       // group-commit queue (engine_commit.go)
-	pending      []pendingNotify // commit events awaiting the group fsync; guarded by mu
+	// file).
+	imageMu sync.Mutex
+	// commitMu is held while a commit group runs. Inside a group the WAL can be
+	// ahead of memory, so anything that reads both together, or that must not
+	// overlap a write in flight, takes it too. Lock order: imageMu, commitMu, mu.
+	commitMu     sync.Mutex
+	staging      stageState // the running group; guarded by commitMu
+	snapshotHook func()     // tests only; see CreateSnapshot
+	syncHook     func()     // tests only; runs between a group's fsync and its apply
+	cq           committer  // group-commit queue (engine_commit.go)
+	watch        watchHub   // change feed subscribers (watch.go)
 
 	lastCkptLSN  atomic.Uint64 // LSN at the last successful checkpoint (metrics)
 	lastCkptUnix atomic.Int64  // unix seconds of the last successful checkpoint
@@ -57,7 +63,18 @@ func (e *Engine) WALPath() string {
 }
 
 // SetReadOnly toggles read-only mode for replica nodes.
+//
+// Fencing relies on what SetReadOnly(true) guarantees. It waits for the commit
+// group in progress, and once it returns no client write is appended to the WAL
+// until read-only mode is turned off. It does not wait for writes still queued,
+// so it can return while their callers are blocked; a queued write that has not
+// been logged is refused with ErrReadOnlyReplica. A write is therefore either
+// logged, applied and acknowledged as usual, or refused; an acknowledged write
+// is never dropped. ApplyReplicatedRecord and AppendEpochMarker still append,
+// since a read-only node needs them to follow or to take over as leader.
 func (e *Engine) SetReadOnly(ro bool) {
+	e.commitMu.Lock()
+	defer e.commitMu.Unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.readOnly = ro
@@ -78,14 +95,14 @@ func (e *Engine) ApplyReplicatedRecord(opType byte, key, value []byte) error {
 			return nil
 		}
 		keyUint := binary.LittleEndian.Uint64(key)
-		return e.commitReplicated(func() error { return e.putLocked(keyUint, value) })
+		return e.commitReplicated(func() error { return e.stagePut(keyUint, value) })
 
 	case wal.OpDelete:
 		if len(key) < 8 {
 			return nil
 		}
 		keyUint := binary.LittleEndian.Uint64(key)
-		return e.commitReplicated(func() error { return e.deleteLocked(keyUint) })
+		return e.commitReplicated(func() error { return e.stageDelete(keyUint) })
 
 	case wal.OpBatch:
 		batchOps, err := wal.DecodeBatchPayload(value)
@@ -95,11 +112,11 @@ func (e *Engine) ApplyReplicatedRecord(opType byte, key, value []byte) error {
 		if len(batchOps) == 0 {
 			return nil
 		}
-		return e.commit(func() error { return e.replicatedBatchLocked(value, batchOps) })
+		return e.commitReplicated(func() error { return e.stageReplicatedBatch(value, batchOps) })
 
 	case wal.OpEpoch:
 		return e.commitReplicated(func() error {
-			_, err := e.epochLocked(value)
+			_, err := e.stageEpoch(value)
 			return err
 		})
 
@@ -108,35 +125,17 @@ func (e *Engine) ApplyReplicatedRecord(opType byte, key, value []byte) error {
 	}
 }
 
-// replicatedBatchLocked logs a batch received from the leader in this node's
-// WAL, exactly as the leader logged it, and then applies it. Logging keeps the
-// batch across a crash and keeps this node's LSN in step with the leader's.
-func (e *Engine) replicatedBatchLocked(payload []byte, ops []wal.BatchOp) error {
-	if e.failed != nil {
-		return e.failed
-	}
-	lsn, err := e.wal.Append(wal.OpBatch, nil, payload)
-	if err != nil {
-		return e.halt(err)
-	}
+// stageReplicatedBatch logs a batch received from the leader in this node's
+// WAL, exactly as the leader logged it. Logging keeps the batch across a crash
+// and keeps this node's LSN in step with the leader's.
+func (e *Engine) stageReplicatedBatch(payload []byte, ops []wal.BatchOp) error {
+	staged := make([]stagedOp, 0, len(ops))
 	for _, op := range ops {
-		if len(op.Key) < 8 {
+		if len(op.Key) < 8 || op.Type != wal.OpPut && op.Type != wal.OpDelete {
 			continue
 		}
-		k := binary.LittleEndian.Uint64(op.Key)
-		switch op.Type {
-		case wal.OpPut:
-			if err := e.applyPutInMemory(k, op.Value); err != nil {
-				return e.halt(err)
-			}
-			e.indexValueLocked(k, op.Value)
-		case wal.OpDelete:
-			if err := e.applyDeleteInMemory(k); err != nil {
-				return e.halt(err)
-			}
-			e.unindexValueLocked(k)
-		}
+		staged = append(staged, stagedOp{key: binary.LittleEndian.Uint64(op.Key), value: op.Value, del: op.Type == wal.OpDelete})
 	}
-	e.queueNotify(lsn, wal.OpBatch, nil, payload)
-	return nil
+	_, err := e.stage(stagedRecord{opType: wal.OpBatch, value: payload, ops: staged})
+	return err
 }

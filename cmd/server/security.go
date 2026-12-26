@@ -50,3 +50,25 @@ func validateSecurityConfig(password, webAddr, grpcAddr string, devMode, insecur
 
 	return nil
 }
+
+// plaintextTokenWarning returns the startup warning to log when bearer tokens
+// would reach a non-loopback gRPC listener in clear text, or "" otherwise.
+// TLS needs both certFile and keyFile, matching how main enables it.
+func plaintextTokenWarning(grpcAddr, certFile, keyFile, apiToken string, storedTokens int) string {
+	hasToken := strings.TrimSpace(apiToken) != "" || storedTokens > 0
+	hasTLS := certFile != "" && keyFile != ""
+	if !hasToken || hasTLS || isLoopback(grpcAddr) {
+		return ""
+	}
+	return fmt.Sprintf("⚠  SECURITY WARNING: gRPC is listening on %s without TLS, so bearer tokens travel in clear text. Set -tls-cert and -tls-key (or BEASTDB_TLS_CERT and BEASTDB_TLS_KEY) to encrypt them.", grpcAddr)
+}
+
+// plaintextPeerTokenWarning is the same warning for a follower, which sends its
+// token to the leader. The link is TLS when a certificate or CA is configured,
+// matching loadClientTLS.
+func plaintextPeerTokenWarning(leaderAddr, certFile, caFile, token string) string {
+	if strings.TrimSpace(token) == "" || certFile != "" || caFile != "" || isLoopback(leaderAddr) {
+		return ""
+	}
+	return fmt.Sprintf("⚠  SECURITY WARNING: connecting to the leader at %s without TLS, so this node's bearer token travels in clear text. Set -tls-ca (or BEASTDB_TLS_CA).", leaderAddr)
+}

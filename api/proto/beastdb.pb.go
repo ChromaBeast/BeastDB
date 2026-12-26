@@ -1153,6 +1153,114 @@ func (x *KeyValueResponse) GetValue() []byte {
 	return nil
 }
 
+type WatchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StartKey      uint64                 `protobuf:"varint,1,opt,name=start_key,json=startKey,proto3" json:"start_key,omitempty"`
+	EndKey        uint64                 `protobuf:"varint,2,opt,name=end_key,json=endKey,proto3" json:"end_key,omitempty"` // inclusive; 0 means no upper bound
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchRequest) Reset() {
+	*x = WatchRequest{}
+	mi := &file_beastdb_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchRequest) ProtoMessage() {}
+
+func (x *WatchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_beastdb_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchRequest.ProtoReflect.Descriptor instead.
+func (*WatchRequest) Descriptor() ([]byte, []int) {
+	return file_beastdb_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *WatchRequest) GetStartKey() uint64 {
+	if x != nil {
+		return x.StartKey
+	}
+	return 0
+}
+
+func (x *WatchRequest) GetEndKey() uint64 {
+	if x != nil {
+		return x.EndKey
+	}
+	return 0
+}
+
+// WatchEvent is one committed change set, cut down to the watched range. The
+// first event of a stream has no changes: it says the subscription is active
+// and carries the applied LSN at that moment. Later events are never empty.
+type WatchEvent struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Lsn   uint64                 `protobuf:"varint,1,opt,name=lsn,proto3" json:"lsn,omitempty"`
+	// In the order they were applied. A delete carries no value.
+	Changes       []*BatchOperation `protobuf:"bytes,2,rep,name=changes,proto3" json:"changes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchEvent) Reset() {
+	*x = WatchEvent{}
+	mi := &file_beastdb_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchEvent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchEvent) ProtoMessage() {}
+
+func (x *WatchEvent) ProtoReflect() protoreflect.Message {
+	mi := &file_beastdb_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchEvent.ProtoReflect.Descriptor instead.
+func (*WatchEvent) Descriptor() ([]byte, []int) {
+	return file_beastdb_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *WatchEvent) GetLsn() uint64 {
+	if x != nil {
+		return x.Lsn
+	}
+	return 0
+}
+
+func (x *WatchEvent) GetChanges() []*BatchOperation {
+	if x != nil {
+		return x.Changes
+	}
+	return nil
+}
+
 type StreamWALRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	ReplicaId string                 `protobuf:"bytes,1,opt,name=replica_id,json=replicaId,proto3" json:"replica_id,omitempty"`
@@ -1170,7 +1278,7 @@ type StreamWALRequest struct {
 
 func (x *StreamWALRequest) Reset() {
 	*x = StreamWALRequest{}
-	mi := &file_beastdb_proto_msgTypes[17]
+	mi := &file_beastdb_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1290,7 @@ func (x *StreamWALRequest) String() string {
 func (*StreamWALRequest) ProtoMessage() {}
 
 func (x *StreamWALRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[17]
+	mi := &file_beastdb_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1303,7 @@ func (x *StreamWALRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamWALRequest.ProtoReflect.Descriptor instead.
 func (*StreamWALRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{17}
+	return file_beastdb_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StreamWALRequest) GetReplicaId() string {
@@ -1241,7 +1349,7 @@ type WALRecordMessage struct {
 
 func (x *WALRecordMessage) Reset() {
 	*x = WALRecordMessage{}
-	mi := &file_beastdb_proto_msgTypes[18]
+	mi := &file_beastdb_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1253,7 +1361,7 @@ func (x *WALRecordMessage) String() string {
 func (*WALRecordMessage) ProtoMessage() {}
 
 func (x *WALRecordMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[18]
+	mi := &file_beastdb_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1266,7 +1374,7 @@ func (x *WALRecordMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WALRecordMessage.ProtoReflect.Descriptor instead.
 func (*WALRecordMessage) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{18}
+	return file_beastdb_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *WALRecordMessage) GetLsn() uint64 {
@@ -1315,7 +1423,7 @@ type ReplicationAck struct {
 
 func (x *ReplicationAck) Reset() {
 	*x = ReplicationAck{}
-	mi := &file_beastdb_proto_msgTypes[19]
+	mi := &file_beastdb_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1327,7 +1435,7 @@ func (x *ReplicationAck) String() string {
 func (*ReplicationAck) ProtoMessage() {}
 
 func (x *ReplicationAck) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[19]
+	mi := &file_beastdb_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1340,7 +1448,7 @@ func (x *ReplicationAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplicationAck.ProtoReflect.Descriptor instead.
 func (*ReplicationAck) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{19}
+	return file_beastdb_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ReplicationAck) GetReplicaId() string {
@@ -1376,7 +1484,7 @@ type AckResponse struct {
 
 func (x *AckResponse) Reset() {
 	*x = AckResponse{}
-	mi := &file_beastdb_proto_msgTypes[20]
+	mi := &file_beastdb_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1388,7 +1496,7 @@ func (x *AckResponse) String() string {
 func (*AckResponse) ProtoMessage() {}
 
 func (x *AckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[20]
+	mi := &file_beastdb_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1401,7 +1509,7 @@ func (x *AckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckResponse.ProtoReflect.Descriptor instead.
 func (*AckResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{20}
+	return file_beastdb_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *AckResponse) GetSuccess() bool {
@@ -1437,7 +1545,7 @@ type FenceRequest struct {
 
 func (x *FenceRequest) Reset() {
 	*x = FenceRequest{}
-	mi := &file_beastdb_proto_msgTypes[21]
+	mi := &file_beastdb_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1449,7 +1557,7 @@ func (x *FenceRequest) String() string {
 func (*FenceRequest) ProtoMessage() {}
 
 func (x *FenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[21]
+	mi := &file_beastdb_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1462,7 +1570,7 @@ func (x *FenceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FenceRequest.ProtoReflect.Descriptor instead.
 func (*FenceRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{21}
+	return file_beastdb_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *FenceRequest) GetEpoch() uint64 {
@@ -1490,7 +1598,7 @@ type FenceResponse struct {
 
 func (x *FenceResponse) Reset() {
 	*x = FenceResponse{}
-	mi := &file_beastdb_proto_msgTypes[22]
+	mi := &file_beastdb_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1502,7 +1610,7 @@ func (x *FenceResponse) String() string {
 func (*FenceResponse) ProtoMessage() {}
 
 func (x *FenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[22]
+	mi := &file_beastdb_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1515,7 +1623,7 @@ func (x *FenceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FenceResponse.ProtoReflect.Descriptor instead.
 func (*FenceResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{22}
+	return file_beastdb_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *FenceResponse) GetFinalLsn() uint64 {
@@ -1543,7 +1651,7 @@ type BatchOperation struct {
 
 func (x *BatchOperation) Reset() {
 	*x = BatchOperation{}
-	mi := &file_beastdb_proto_msgTypes[23]
+	mi := &file_beastdb_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +1663,7 @@ func (x *BatchOperation) String() string {
 func (*BatchOperation) ProtoMessage() {}
 
 func (x *BatchOperation) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[23]
+	mi := &file_beastdb_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +1676,7 @@ func (x *BatchOperation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchOperation.ProtoReflect.Descriptor instead.
 func (*BatchOperation) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{23}
+	return file_beastdb_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *BatchOperation) GetOpType() BatchOpType {
@@ -1604,7 +1712,7 @@ type BatchWriteRequest struct {
 
 func (x *BatchWriteRequest) Reset() {
 	*x = BatchWriteRequest{}
-	mi := &file_beastdb_proto_msgTypes[24]
+	mi := &file_beastdb_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1616,7 +1724,7 @@ func (x *BatchWriteRequest) String() string {
 func (*BatchWriteRequest) ProtoMessage() {}
 
 func (x *BatchWriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[24]
+	mi := &file_beastdb_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1629,7 +1737,7 @@ func (x *BatchWriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchWriteRequest.ProtoReflect.Descriptor instead.
 func (*BatchWriteRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{24}
+	return file_beastdb_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *BatchWriteRequest) GetOperations() []*BatchOperation {
@@ -1656,7 +1764,7 @@ type BatchWriteResponse struct {
 
 func (x *BatchWriteResponse) Reset() {
 	*x = BatchWriteResponse{}
-	mi := &file_beastdb_proto_msgTypes[25]
+	mi := &file_beastdb_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1776,7 @@ func (x *BatchWriteResponse) String() string {
 func (*BatchWriteResponse) ProtoMessage() {}
 
 func (x *BatchWriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[25]
+	mi := &file_beastdb_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1789,7 @@ func (x *BatchWriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BatchWriteResponse.ProtoReflect.Descriptor instead.
 func (*BatchWriteResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{25}
+	return file_beastdb_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *BatchWriteResponse) GetSuccess() bool {
@@ -1708,7 +1816,7 @@ type Condition struct {
 
 func (x *Condition) Reset() {
 	*x = Condition{}
-	mi := &file_beastdb_proto_msgTypes[26]
+	mi := &file_beastdb_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1720,7 +1828,7 @@ func (x *Condition) String() string {
 func (*Condition) ProtoMessage() {}
 
 func (x *Condition) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[26]
+	mi := &file_beastdb_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1733,7 +1841,7 @@ func (x *Condition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Condition.ProtoReflect.Descriptor instead.
 func (*Condition) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{26}
+	return file_beastdb_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Condition) GetKind() ConditionKind {
@@ -1760,7 +1868,7 @@ type KeyCondition struct {
 
 func (x *KeyCondition) Reset() {
 	*x = KeyCondition{}
-	mi := &file_beastdb_proto_msgTypes[27]
+	mi := &file_beastdb_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1772,7 +1880,7 @@ func (x *KeyCondition) String() string {
 func (*KeyCondition) ProtoMessage() {}
 
 func (x *KeyCondition) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[27]
+	mi := &file_beastdb_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1785,7 +1893,7 @@ func (x *KeyCondition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeyCondition.ProtoReflect.Descriptor instead.
 func (*KeyCondition) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{27}
+	return file_beastdb_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *KeyCondition) GetKey() uint64 {
@@ -1813,7 +1921,7 @@ type Collection struct {
 
 func (x *Collection) Reset() {
 	*x = Collection{}
-	mi := &file_beastdb_proto_msgTypes[28]
+	mi := &file_beastdb_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +1933,7 @@ func (x *Collection) String() string {
 func (*Collection) ProtoMessage() {}
 
 func (x *Collection) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[28]
+	mi := &file_beastdb_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +1946,7 @@ func (x *Collection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Collection.ProtoReflect.Descriptor instead.
 func (*Collection) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{28}
+	return file_beastdb_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *Collection) GetName() string {
@@ -1874,7 +1982,7 @@ type CreateCollectionRequest struct {
 
 func (x *CreateCollectionRequest) Reset() {
 	*x = CreateCollectionRequest{}
-	mi := &file_beastdb_proto_msgTypes[29]
+	mi := &file_beastdb_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1886,7 +1994,7 @@ func (x *CreateCollectionRequest) String() string {
 func (*CreateCollectionRequest) ProtoMessage() {}
 
 func (x *CreateCollectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[29]
+	mi := &file_beastdb_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1899,7 +2007,7 @@ func (x *CreateCollectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCollectionRequest.ProtoReflect.Descriptor instead.
 func (*CreateCollectionRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{29}
+	return file_beastdb_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateCollectionRequest) GetName() string {
@@ -1925,7 +2033,7 @@ type CreateCollectionResponse struct {
 
 func (x *CreateCollectionResponse) Reset() {
 	*x = CreateCollectionResponse{}
-	mi := &file_beastdb_proto_msgTypes[30]
+	mi := &file_beastdb_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1937,7 +2045,7 @@ func (x *CreateCollectionResponse) String() string {
 func (*CreateCollectionResponse) ProtoMessage() {}
 
 func (x *CreateCollectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[30]
+	mi := &file_beastdb_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1950,7 +2058,7 @@ func (x *CreateCollectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCollectionResponse.ProtoReflect.Descriptor instead.
 func (*CreateCollectionResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{30}
+	return file_beastdb_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateCollectionResponse) GetCollection() *Collection {
@@ -1968,7 +2076,7 @@ type ListCollectionsRequest struct {
 
 func (x *ListCollectionsRequest) Reset() {
 	*x = ListCollectionsRequest{}
-	mi := &file_beastdb_proto_msgTypes[31]
+	mi := &file_beastdb_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1980,7 +2088,7 @@ func (x *ListCollectionsRequest) String() string {
 func (*ListCollectionsRequest) ProtoMessage() {}
 
 func (x *ListCollectionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[31]
+	mi := &file_beastdb_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1993,7 +2101,7 @@ func (x *ListCollectionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCollectionsRequest.ProtoReflect.Descriptor instead.
 func (*ListCollectionsRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{31}
+	return file_beastdb_proto_rawDescGZIP(), []int{33}
 }
 
 type ListCollectionsResponse struct {
@@ -2005,7 +2113,7 @@ type ListCollectionsResponse struct {
 
 func (x *ListCollectionsResponse) Reset() {
 	*x = ListCollectionsResponse{}
-	mi := &file_beastdb_proto_msgTypes[32]
+	mi := &file_beastdb_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2017,7 +2125,7 @@ func (x *ListCollectionsResponse) String() string {
 func (*ListCollectionsResponse) ProtoMessage() {}
 
 func (x *ListCollectionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[32]
+	mi := &file_beastdb_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2030,7 +2138,7 @@ func (x *ListCollectionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCollectionsResponse.ProtoReflect.Descriptor instead.
 func (*ListCollectionsResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{32}
+	return file_beastdb_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListCollectionsResponse) GetCollections() []*Collection {
@@ -2049,7 +2157,7 @@ type DropCollectionRequest struct {
 
 func (x *DropCollectionRequest) Reset() {
 	*x = DropCollectionRequest{}
-	mi := &file_beastdb_proto_msgTypes[33]
+	mi := &file_beastdb_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2061,7 +2169,7 @@ func (x *DropCollectionRequest) String() string {
 func (*DropCollectionRequest) ProtoMessage() {}
 
 func (x *DropCollectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[33]
+	mi := &file_beastdb_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2074,7 +2182,7 @@ func (x *DropCollectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DropCollectionRequest.ProtoReflect.Descriptor instead.
 func (*DropCollectionRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{33}
+	return file_beastdb_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DropCollectionRequest) GetName() string {
@@ -2093,7 +2201,7 @@ type DropCollectionResponse struct {
 
 func (x *DropCollectionResponse) Reset() {
 	*x = DropCollectionResponse{}
-	mi := &file_beastdb_proto_msgTypes[34]
+	mi := &file_beastdb_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2105,7 +2213,7 @@ func (x *DropCollectionResponse) String() string {
 func (*DropCollectionResponse) ProtoMessage() {}
 
 func (x *DropCollectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[34]
+	mi := &file_beastdb_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2118,7 +2226,7 @@ func (x *DropCollectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DropCollectionResponse.ProtoReflect.Descriptor instead.
 func (*DropCollectionResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{34}
+	return file_beastdb_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DropCollectionResponse) GetSuccess() bool {
@@ -2139,7 +2247,7 @@ type LogEpochsRequest struct {
 
 func (x *LogEpochsRequest) Reset() {
 	*x = LogEpochsRequest{}
-	mi := &file_beastdb_proto_msgTypes[35]
+	mi := &file_beastdb_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2151,7 +2259,7 @@ func (x *LogEpochsRequest) String() string {
 func (*LogEpochsRequest) ProtoMessage() {}
 
 func (x *LogEpochsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[35]
+	mi := &file_beastdb_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2164,7 +2272,7 @@ func (x *LogEpochsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEpochsRequest.ProtoReflect.Descriptor instead.
 func (*LogEpochsRequest) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{35}
+	return file_beastdb_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *LogEpochsRequest) GetReplicaId() string {
@@ -2191,7 +2299,7 @@ type EpochStart struct {
 
 func (x *EpochStart) Reset() {
 	*x = EpochStart{}
-	mi := &file_beastdb_proto_msgTypes[36]
+	mi := &file_beastdb_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2203,7 +2311,7 @@ func (x *EpochStart) String() string {
 func (*EpochStart) ProtoMessage() {}
 
 func (x *EpochStart) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[36]
+	mi := &file_beastdb_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2216,7 +2324,7 @@ func (x *EpochStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EpochStart.ProtoReflect.Descriptor instead.
 func (*EpochStart) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{36}
+	return file_beastdb_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *EpochStart) GetLsn() uint64 {
@@ -2245,7 +2353,7 @@ type LogEpochsResponse struct {
 
 func (x *LogEpochsResponse) Reset() {
 	*x = LogEpochsResponse{}
-	mi := &file_beastdb_proto_msgTypes[37]
+	mi := &file_beastdb_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2257,7 +2365,7 @@ func (x *LogEpochsResponse) String() string {
 func (*LogEpochsResponse) ProtoMessage() {}
 
 func (x *LogEpochsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_beastdb_proto_msgTypes[37]
+	mi := &file_beastdb_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2270,7 +2378,7 @@ func (x *LogEpochsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEpochsResponse.ProtoReflect.Descriptor instead.
 func (*LogEpochsResponse) Descriptor() ([]byte, []int) {
-	return file_beastdb_proto_rawDescGZIP(), []int{37}
+	return file_beastdb_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *LogEpochsResponse) GetEpoch() uint64 {
@@ -2374,7 +2482,14 @@ const file_beastdb_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\":\n" +
 	"\x10KeyValueResponse\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x04R\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value\"\x88\x01\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value\"D\n" +
+	"\fWatchRequest\x12\x1b\n" +
+	"\tstart_key\x18\x01 \x01(\x04R\bstartKey\x12\x17\n" +
+	"\aend_key\x18\x02 \x01(\x04R\x06endKey\"T\n" +
+	"\n" +
+	"WatchEvent\x12\x10\n" +
+	"\x03lsn\x18\x01 \x01(\x04R\x03lsn\x124\n" +
+	"\achanges\x18\x02 \x03(\v2\x1a.beastdb.v1.BatchOperationR\achanges\"\x88\x01\n" +
 	"\x10StreamWALRequest\x12\x1d\n" +
 	"\n" +
 	"replica_id\x18\x01 \x01(\tR\treplicaId\x12\x19\n" +
@@ -2469,7 +2584,7 @@ const file_beastdb_proto_rawDesc = "" +
 	"\x13CONDITION_KIND_NONE\x10\x00\x12\x19\n" +
 	"\x15CONDITION_KIND_ABSENT\x10\x01\x12\x1a\n" +
 	"\x16CONDITION_KIND_PRESENT\x10\x02\x12\x1f\n" +
-	"\x1bCONDITION_KIND_VALUE_EQUALS\x10\x032\xcd\x06\n" +
+	"\x1bCONDITION_KIND_VALUE_EQUALS\x10\x032\x8a\a\n" +
 	"\x0eBeastDBService\x126\n" +
 	"\x03Get\x12\x16.beastdb.v1.GetRequest\x1a\x17.beastdb.v1.GetResponse\x126\n" +
 	"\x03Put\x12\x16.beastdb.v1.PutRequest\x1a\x17.beastdb.v1.PutResponse\x12?\n" +
@@ -2482,7 +2597,8 @@ const file_beastdb_proto_rawDesc = "" +
 	"\x0eDropCollection\x12!.beastdb.v1.DropCollectionRequest\x1a\".beastdb.v1.DropCollectionResponse\x12N\n" +
 	"\vCreateIndex\x12\x1e.beastdb.v1.CreateIndexRequest\x1a\x1f.beastdb.v1.CreateIndexResponse\x12N\n" +
 	"\vListIndexes\x12\x1e.beastdb.v1.ListIndexesRequest\x1a\x1f.beastdb.v1.ListIndexesResponse\x12H\n" +
-	"\tDropIndex\x12\x1c.beastdb.v1.DropIndexRequest\x1a\x1d.beastdb.v1.DropIndexResponse2\xa3\x02\n" +
+	"\tDropIndex\x12\x1c.beastdb.v1.DropIndexRequest\x1a\x1d.beastdb.v1.DropIndexResponse\x12;\n" +
+	"\x05Watch\x12\x18.beastdb.v1.WatchRequest\x1a\x16.beastdb.v1.WatchEvent0\x012\xa3\x02\n" +
 	"\x12ReplicationService\x12I\n" +
 	"\tStreamWAL\x12\x1c.beastdb.v1.StreamWALRequest\x1a\x1c.beastdb.v1.WALRecordMessage0\x01\x12:\n" +
 	"\x03Ack\x12\x1a.beastdb.v1.ReplicationAck\x1a\x17.beastdb.v1.AckResponse\x12<\n" +
@@ -2502,7 +2618,7 @@ func file_beastdb_proto_rawDescGZIP() []byte {
 }
 
 var file_beastdb_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_beastdb_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_beastdb_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_beastdb_proto_goTypes = []any{
 	(IndexType)(0),                   // 0: beastdb.v1.IndexType
 	(BatchOpType)(0),                 // 1: beastdb.v1.BatchOpType
@@ -2524,31 +2640,33 @@ var file_beastdb_proto_goTypes = []any{
 	(*DropIndexRequest)(nil),         // 17: beastdb.v1.DropIndexRequest
 	(*DropIndexResponse)(nil),        // 18: beastdb.v1.DropIndexResponse
 	(*KeyValueResponse)(nil),         // 19: beastdb.v1.KeyValueResponse
-	(*StreamWALRequest)(nil),         // 20: beastdb.v1.StreamWALRequest
-	(*WALRecordMessage)(nil),         // 21: beastdb.v1.WALRecordMessage
-	(*ReplicationAck)(nil),           // 22: beastdb.v1.ReplicationAck
-	(*AckResponse)(nil),              // 23: beastdb.v1.AckResponse
-	(*FenceRequest)(nil),             // 24: beastdb.v1.FenceRequest
-	(*FenceResponse)(nil),            // 25: beastdb.v1.FenceResponse
-	(*BatchOperation)(nil),           // 26: beastdb.v1.BatchOperation
-	(*BatchWriteRequest)(nil),        // 27: beastdb.v1.BatchWriteRequest
-	(*BatchWriteResponse)(nil),       // 28: beastdb.v1.BatchWriteResponse
-	(*Condition)(nil),                // 29: beastdb.v1.Condition
-	(*KeyCondition)(nil),             // 30: beastdb.v1.KeyCondition
-	(*Collection)(nil),               // 31: beastdb.v1.Collection
-	(*CreateCollectionRequest)(nil),  // 32: beastdb.v1.CreateCollectionRequest
-	(*CreateCollectionResponse)(nil), // 33: beastdb.v1.CreateCollectionResponse
-	(*ListCollectionsRequest)(nil),   // 34: beastdb.v1.ListCollectionsRequest
-	(*ListCollectionsResponse)(nil),  // 35: beastdb.v1.ListCollectionsResponse
-	(*DropCollectionRequest)(nil),    // 36: beastdb.v1.DropCollectionRequest
-	(*DropCollectionResponse)(nil),   // 37: beastdb.v1.DropCollectionResponse
-	(*LogEpochsRequest)(nil),         // 38: beastdb.v1.LogEpochsRequest
-	(*EpochStart)(nil),               // 39: beastdb.v1.EpochStart
-	(*LogEpochsResponse)(nil),        // 40: beastdb.v1.LogEpochsResponse
+	(*WatchRequest)(nil),             // 20: beastdb.v1.WatchRequest
+	(*WatchEvent)(nil),               // 21: beastdb.v1.WatchEvent
+	(*StreamWALRequest)(nil),         // 22: beastdb.v1.StreamWALRequest
+	(*WALRecordMessage)(nil),         // 23: beastdb.v1.WALRecordMessage
+	(*ReplicationAck)(nil),           // 24: beastdb.v1.ReplicationAck
+	(*AckResponse)(nil),              // 25: beastdb.v1.AckResponse
+	(*FenceRequest)(nil),             // 26: beastdb.v1.FenceRequest
+	(*FenceResponse)(nil),            // 27: beastdb.v1.FenceResponse
+	(*BatchOperation)(nil),           // 28: beastdb.v1.BatchOperation
+	(*BatchWriteRequest)(nil),        // 29: beastdb.v1.BatchWriteRequest
+	(*BatchWriteResponse)(nil),       // 30: beastdb.v1.BatchWriteResponse
+	(*Condition)(nil),                // 31: beastdb.v1.Condition
+	(*KeyCondition)(nil),             // 32: beastdb.v1.KeyCondition
+	(*Collection)(nil),               // 33: beastdb.v1.Collection
+	(*CreateCollectionRequest)(nil),  // 34: beastdb.v1.CreateCollectionRequest
+	(*CreateCollectionResponse)(nil), // 35: beastdb.v1.CreateCollectionResponse
+	(*ListCollectionsRequest)(nil),   // 36: beastdb.v1.ListCollectionsRequest
+	(*ListCollectionsResponse)(nil),  // 37: beastdb.v1.ListCollectionsResponse
+	(*DropCollectionRequest)(nil),    // 38: beastdb.v1.DropCollectionRequest
+	(*DropCollectionResponse)(nil),   // 39: beastdb.v1.DropCollectionResponse
+	(*LogEpochsRequest)(nil),         // 40: beastdb.v1.LogEpochsRequest
+	(*EpochStart)(nil),               // 41: beastdb.v1.EpochStart
+	(*LogEpochsResponse)(nil),        // 42: beastdb.v1.LogEpochsResponse
 }
 var file_beastdb_proto_depIdxs = []int32{
-	29, // 0: beastdb.v1.PutRequest.condition:type_name -> beastdb.v1.Condition
-	29, // 1: beastdb.v1.DeleteRequest.condition:type_name -> beastdb.v1.Condition
+	31, // 0: beastdb.v1.PutRequest.condition:type_name -> beastdb.v1.Condition
+	31, // 1: beastdb.v1.DeleteRequest.condition:type_name -> beastdb.v1.Condition
 	11, // 2: beastdb.v1.ScanRequest.filter:type_name -> beastdb.v1.IndexFilter
 	10, // 3: beastdb.v1.IndexFilter.eq:type_name -> beastdb.v1.IndexValue
 	10, // 4: beastdb.v1.IndexFilter.gte:type_name -> beastdb.v1.IndexValue
@@ -2557,49 +2675,52 @@ var file_beastdb_proto_depIdxs = []int32{
 	0,  // 7: beastdb.v1.CreateIndexRequest.type:type_name -> beastdb.v1.IndexType
 	12, // 8: beastdb.v1.CreateIndexResponse.index:type_name -> beastdb.v1.IndexInfo
 	12, // 9: beastdb.v1.ListIndexesResponse.indexes:type_name -> beastdb.v1.IndexInfo
-	1,  // 10: beastdb.v1.BatchOperation.op_type:type_name -> beastdb.v1.BatchOpType
-	26, // 11: beastdb.v1.BatchWriteRequest.operations:type_name -> beastdb.v1.BatchOperation
-	30, // 12: beastdb.v1.BatchWriteRequest.conditions:type_name -> beastdb.v1.KeyCondition
-	2,  // 13: beastdb.v1.Condition.kind:type_name -> beastdb.v1.ConditionKind
-	29, // 14: beastdb.v1.KeyCondition.condition:type_name -> beastdb.v1.Condition
-	31, // 15: beastdb.v1.CreateCollectionResponse.collection:type_name -> beastdb.v1.Collection
-	31, // 16: beastdb.v1.ListCollectionsResponse.collections:type_name -> beastdb.v1.Collection
-	39, // 17: beastdb.v1.LogEpochsResponse.epoch_starts:type_name -> beastdb.v1.EpochStart
-	3,  // 18: beastdb.v1.BeastDBService.Get:input_type -> beastdb.v1.GetRequest
-	5,  // 19: beastdb.v1.BeastDBService.Put:input_type -> beastdb.v1.PutRequest
-	7,  // 20: beastdb.v1.BeastDBService.Delete:input_type -> beastdb.v1.DeleteRequest
-	9,  // 21: beastdb.v1.BeastDBService.Scan:input_type -> beastdb.v1.ScanRequest
-	27, // 22: beastdb.v1.BeastDBService.BatchWrite:input_type -> beastdb.v1.BatchWriteRequest
-	32, // 23: beastdb.v1.BeastDBService.CreateCollection:input_type -> beastdb.v1.CreateCollectionRequest
-	34, // 24: beastdb.v1.BeastDBService.ListCollections:input_type -> beastdb.v1.ListCollectionsRequest
-	36, // 25: beastdb.v1.BeastDBService.DropCollection:input_type -> beastdb.v1.DropCollectionRequest
-	13, // 26: beastdb.v1.BeastDBService.CreateIndex:input_type -> beastdb.v1.CreateIndexRequest
-	15, // 27: beastdb.v1.BeastDBService.ListIndexes:input_type -> beastdb.v1.ListIndexesRequest
-	17, // 28: beastdb.v1.BeastDBService.DropIndex:input_type -> beastdb.v1.DropIndexRequest
-	20, // 29: beastdb.v1.ReplicationService.StreamWAL:input_type -> beastdb.v1.StreamWALRequest
-	22, // 30: beastdb.v1.ReplicationService.Ack:input_type -> beastdb.v1.ReplicationAck
-	24, // 31: beastdb.v1.ReplicationService.Fence:input_type -> beastdb.v1.FenceRequest
-	38, // 32: beastdb.v1.ReplicationService.LogEpochs:input_type -> beastdb.v1.LogEpochsRequest
-	4,  // 33: beastdb.v1.BeastDBService.Get:output_type -> beastdb.v1.GetResponse
-	6,  // 34: beastdb.v1.BeastDBService.Put:output_type -> beastdb.v1.PutResponse
-	8,  // 35: beastdb.v1.BeastDBService.Delete:output_type -> beastdb.v1.DeleteResponse
-	19, // 36: beastdb.v1.BeastDBService.Scan:output_type -> beastdb.v1.KeyValueResponse
-	28, // 37: beastdb.v1.BeastDBService.BatchWrite:output_type -> beastdb.v1.BatchWriteResponse
-	33, // 38: beastdb.v1.BeastDBService.CreateCollection:output_type -> beastdb.v1.CreateCollectionResponse
-	35, // 39: beastdb.v1.BeastDBService.ListCollections:output_type -> beastdb.v1.ListCollectionsResponse
-	37, // 40: beastdb.v1.BeastDBService.DropCollection:output_type -> beastdb.v1.DropCollectionResponse
-	14, // 41: beastdb.v1.BeastDBService.CreateIndex:output_type -> beastdb.v1.CreateIndexResponse
-	16, // 42: beastdb.v1.BeastDBService.ListIndexes:output_type -> beastdb.v1.ListIndexesResponse
-	18, // 43: beastdb.v1.BeastDBService.DropIndex:output_type -> beastdb.v1.DropIndexResponse
-	21, // 44: beastdb.v1.ReplicationService.StreamWAL:output_type -> beastdb.v1.WALRecordMessage
-	23, // 45: beastdb.v1.ReplicationService.Ack:output_type -> beastdb.v1.AckResponse
-	25, // 46: beastdb.v1.ReplicationService.Fence:output_type -> beastdb.v1.FenceResponse
-	40, // 47: beastdb.v1.ReplicationService.LogEpochs:output_type -> beastdb.v1.LogEpochsResponse
-	33, // [33:48] is the sub-list for method output_type
-	18, // [18:33] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	28, // 10: beastdb.v1.WatchEvent.changes:type_name -> beastdb.v1.BatchOperation
+	1,  // 11: beastdb.v1.BatchOperation.op_type:type_name -> beastdb.v1.BatchOpType
+	28, // 12: beastdb.v1.BatchWriteRequest.operations:type_name -> beastdb.v1.BatchOperation
+	32, // 13: beastdb.v1.BatchWriteRequest.conditions:type_name -> beastdb.v1.KeyCondition
+	2,  // 14: beastdb.v1.Condition.kind:type_name -> beastdb.v1.ConditionKind
+	31, // 15: beastdb.v1.KeyCondition.condition:type_name -> beastdb.v1.Condition
+	33, // 16: beastdb.v1.CreateCollectionResponse.collection:type_name -> beastdb.v1.Collection
+	33, // 17: beastdb.v1.ListCollectionsResponse.collections:type_name -> beastdb.v1.Collection
+	41, // 18: beastdb.v1.LogEpochsResponse.epoch_starts:type_name -> beastdb.v1.EpochStart
+	3,  // 19: beastdb.v1.BeastDBService.Get:input_type -> beastdb.v1.GetRequest
+	5,  // 20: beastdb.v1.BeastDBService.Put:input_type -> beastdb.v1.PutRequest
+	7,  // 21: beastdb.v1.BeastDBService.Delete:input_type -> beastdb.v1.DeleteRequest
+	9,  // 22: beastdb.v1.BeastDBService.Scan:input_type -> beastdb.v1.ScanRequest
+	29, // 23: beastdb.v1.BeastDBService.BatchWrite:input_type -> beastdb.v1.BatchWriteRequest
+	34, // 24: beastdb.v1.BeastDBService.CreateCollection:input_type -> beastdb.v1.CreateCollectionRequest
+	36, // 25: beastdb.v1.BeastDBService.ListCollections:input_type -> beastdb.v1.ListCollectionsRequest
+	38, // 26: beastdb.v1.BeastDBService.DropCollection:input_type -> beastdb.v1.DropCollectionRequest
+	13, // 27: beastdb.v1.BeastDBService.CreateIndex:input_type -> beastdb.v1.CreateIndexRequest
+	15, // 28: beastdb.v1.BeastDBService.ListIndexes:input_type -> beastdb.v1.ListIndexesRequest
+	17, // 29: beastdb.v1.BeastDBService.DropIndex:input_type -> beastdb.v1.DropIndexRequest
+	20, // 30: beastdb.v1.BeastDBService.Watch:input_type -> beastdb.v1.WatchRequest
+	22, // 31: beastdb.v1.ReplicationService.StreamWAL:input_type -> beastdb.v1.StreamWALRequest
+	24, // 32: beastdb.v1.ReplicationService.Ack:input_type -> beastdb.v1.ReplicationAck
+	26, // 33: beastdb.v1.ReplicationService.Fence:input_type -> beastdb.v1.FenceRequest
+	40, // 34: beastdb.v1.ReplicationService.LogEpochs:input_type -> beastdb.v1.LogEpochsRequest
+	4,  // 35: beastdb.v1.BeastDBService.Get:output_type -> beastdb.v1.GetResponse
+	6,  // 36: beastdb.v1.BeastDBService.Put:output_type -> beastdb.v1.PutResponse
+	8,  // 37: beastdb.v1.BeastDBService.Delete:output_type -> beastdb.v1.DeleteResponse
+	19, // 38: beastdb.v1.BeastDBService.Scan:output_type -> beastdb.v1.KeyValueResponse
+	30, // 39: beastdb.v1.BeastDBService.BatchWrite:output_type -> beastdb.v1.BatchWriteResponse
+	35, // 40: beastdb.v1.BeastDBService.CreateCollection:output_type -> beastdb.v1.CreateCollectionResponse
+	37, // 41: beastdb.v1.BeastDBService.ListCollections:output_type -> beastdb.v1.ListCollectionsResponse
+	39, // 42: beastdb.v1.BeastDBService.DropCollection:output_type -> beastdb.v1.DropCollectionResponse
+	14, // 43: beastdb.v1.BeastDBService.CreateIndex:output_type -> beastdb.v1.CreateIndexResponse
+	16, // 44: beastdb.v1.BeastDBService.ListIndexes:output_type -> beastdb.v1.ListIndexesResponse
+	18, // 45: beastdb.v1.BeastDBService.DropIndex:output_type -> beastdb.v1.DropIndexResponse
+	21, // 46: beastdb.v1.BeastDBService.Watch:output_type -> beastdb.v1.WatchEvent
+	23, // 47: beastdb.v1.ReplicationService.StreamWAL:output_type -> beastdb.v1.WALRecordMessage
+	25, // 48: beastdb.v1.ReplicationService.Ack:output_type -> beastdb.v1.AckResponse
+	27, // 49: beastdb.v1.ReplicationService.Fence:output_type -> beastdb.v1.FenceResponse
+	42, // 50: beastdb.v1.ReplicationService.LogEpochs:output_type -> beastdb.v1.LogEpochsResponse
+	35, // [35:51] is the sub-list for method output_type
+	19, // [19:35] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_beastdb_proto_init() }
@@ -2611,14 +2732,14 @@ func file_beastdb_proto_init() {
 		(*IndexValue_IntValue)(nil),
 		(*IndexValue_StringValue)(nil),
 	}
-	file_beastdb_proto_msgTypes[29].OneofWrappers = []any{}
+	file_beastdb_proto_msgTypes[31].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_beastdb_proto_rawDesc), len(file_beastdb_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   38,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   2,
 		},
