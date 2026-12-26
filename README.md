@@ -8,7 +8,7 @@
 <h3 align="center">Crash-Safe Embedded OLTP Database with Leader-Follower Replication — Built from Scratch in Pure Go</h3>
 
 <p align="center">
-  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&logo=go" alt="Go Version" /></a>
+  <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.27.4+-00ADD8?style=flat&logo=go" alt="Go Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License" /></a>
   <a href="ROADMAP.md"><img src="https://img.shields.io/badge/Hot%20Paths-0%20allocs%2Fop-brightgreen" alt="Zero Allocs" /></a>
   <a href=".github/workflows/ci.yml"><img src="https://github.com/ChromaBeast/beastdb/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -27,7 +27,7 @@ It ships as a **single static binary** that includes a full gRPC service, WAL-ba
 
 | Concern | How BeastDB addresses it |
 |---|---|
-| **Predictable latency** | B+ Tree with `O(log N)` cached point reads at 180 ns, 0 allocs — no compaction spikes |
+| **Predictable latency** | B+ Tree with `O(log N)` point reads (about 300 ns for a cached read inside the engine, not over the network) and no compaction spikes |
 | **Crash safety** | 23-byte ARIES WAL frames with CRC32 torn-write detection; full replay on boot |
 | **Operational simplicity** | Single binary, `go run ./cmd/server -dev` for local dev, `docker compose up` for prod |
 | **Developer ergonomics** | Embedded Studio web UI, `beastctl` CLI, partition-aware key builder, fixture seeding |
@@ -81,6 +81,12 @@ beastctl index create --name by-age --collection users --field age --type int
 beastctl scan --index by-age --gte 21 --lte 30 --limit 50    # Filtered scan through the index
 beastctl get     --key 72057594037927936                       # Point read by 64-bit key
 beastctl put     --key 72057594037927936 --value '{"name":"x"}' # Write a record
+```
+
+Commands that connect to a server read `BEASTDB_API_TOKEN`. For a server running with TLS, add `--tls-ca ca.pem` (or `--tls` if its certificate is signed by a public authority), and `--tls-cert`/`--tls-key` when it requires client certificates:
+
+```bash
+beastctl ping --addr db.example.com:50051 --tls-ca ca.pem
 ```
 
 ---
@@ -147,14 +153,14 @@ Measured on **Intel Core i5-12450HX**, Go 1.26, Windows/amd64 (see [`docs/benchm
 
 ## B+ Tree vs LSM-Tree
 
-BeastDB is optimized for **read-heavy OLTP** — deterministic point reads and ordered range scans.
+BeastDB is optimized for **read-heavy OLTP** — point reads and ordered range scans. The table compares the two index designs, not two products: BeastDB has not been benchmarked against RocksDB or any other database.
 
-| Dimension | BeastDB (B+ Tree) | RocksDB (LSM-Tree) |
+| Dimension | B+ Tree (BeastDB) | LSM-Tree (for example RocksDB) |
 |---|---|---|
-| Point Read | `O(log N)` direct jump — **180 ns, 0 allocs** | MemTable + Bloom + multi-SSTable lookup |
-| Range Scan | Sequential leaf traversal — **12 ns/key** | Multi-way merge-sort across sorted runs |
-| Tail Latency | **Predictable** — no compaction spikes | Variable — subject to compaction write stalls |
-| WAL Role | **Crash durability** (ARIES recovery for pages) | Primary ingest buffer (replays to MemTable) |
+| Point Read | One path from root to leaf | MemTable, then Bloom filters and possibly several SSTables |
+| Range Scan | Walks linked leaf pages | Merges several sorted runs |
+| Tail Latency | No compaction; checkpoints still flush pages | Compaction can stall writes |
+| WAL Role | **Crash durability** (recovery for pages) | Replays into the MemTable |
 
 ---
 

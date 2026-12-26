@@ -10,7 +10,6 @@ import (
 	beastv1 "github.com/ChromaBeast/beastdb/api/proto"
 	"github.com/ChromaBeast/beastdb/internal/api"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 // Client wraps gRPC connection and BeastDB service client.
@@ -47,9 +46,16 @@ func DialWithToken(addr, token string) (*Client, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
+	creds, err := connTLS.credentials()
+	if err != nil {
+		return nil, err
+	}
 	opts := []grpc.DialOption{
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithTransportCredentials(creds),
 		grpc.WithBlock(),
+		// Report why the connection failed (a refused certificate, say), not
+		// only that the deadline passed.
+		grpc.WithReturnConnectionError(),
 		api.MessageSizeDialOption(),
 	}
 	if token != "" {

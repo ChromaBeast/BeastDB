@@ -35,8 +35,12 @@ func printUsage() {
 	fmt.Println("  delete             Tombstone/delete a record by its 64-bit key")
 	fmt.Println("  version            Show beastctl version")
 	fmt.Println()
+	fmt.Println("Commands that connect to a server take --addr, --tls, --tls-ca, --tls-cert,")
+	fmt.Println("--tls-key and --tls-server-name, and read BEASTDB_API_TOKEN.")
+	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  beastctl ping --addr 127.0.0.1:50051")
+	fmt.Println("  beastctl ping --addr db.example.com:50051 --tls-ca ca.pem")
 	fmt.Println("  beastctl export --out backup.json --partition 0x01")
 	fmt.Println("  beastctl seed --file ./fixtures/seed.json")
 	fmt.Println("  beastctl put --key 72057594037927936 --value '{\"username\":\"charlie\"}'")
@@ -58,13 +62,13 @@ func main() {
 	switch cmd {
 	case "ping":
 		fs := flag.NewFlagSet("ping", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		_ = fs.Parse(args)
 		handleErr(runPing(*addr))
 
 	case "export":
 		fs := flag.NewFlagSet("export", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		out := fs.String("out", "export.json", "Output file path (or '-' for stdout)")
 		partition := fs.String("partition", "", "Optional partition filter (e.g. 0x01 or 1)")
 		_ = fs.Parse(args)
@@ -72,7 +76,7 @@ func main() {
 
 	case "import":
 		fs := flag.NewFlagSet("import", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		file := fs.String("file", "", "JSON file to import")
 		_ = fs.Parse(args)
 		if *file == "" {
@@ -83,7 +87,7 @@ func main() {
 
 	case "seed":
 		fs := flag.NewFlagSet("seed", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		file := fs.String("file", "", "Fixture JSON file to seed")
 		_ = fs.Parse(args)
 		if *file == "" {
@@ -94,14 +98,14 @@ func main() {
 
 	case "get":
 		fs := flag.NewFlagSet("get", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		key := fs.Uint64("key", 0, "64-bit record key")
 		_ = fs.Parse(args)
 		handleErr(runGet(*addr, *key))
 
 	case "put":
 		fs := flag.NewFlagSet("put", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		key := fs.Uint64("key", 0, "64-bit record key")
 		val := fs.String("value", "", "Record value (JSON or string)")
 		_ = fs.Parse(args)
@@ -113,14 +117,14 @@ func main() {
 
 	case "delete":
 		fs := flag.NewFlagSet("delete", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		key := fs.Uint64("key", 0, "64-bit record key")
 		_ = fs.Parse(args)
 		handleErr(runDelete(*addr, *key))
 
 	case "collections":
 		fs := flag.NewFlagSet("collections", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		name := fs.String("name", "", "Collection name (create, drop)")
 		prefix := fs.Int("prefix", -1, "create: bind to this key prefix 0-255 (default: first free)")
 		if len(args) < 1 {
@@ -132,7 +136,7 @@ func main() {
 
 	case "index":
 		fs := flag.NewFlagSet("index", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		name := fs.String("name", "", "Index name (create, drop)")
 		collection := fs.String("collection", "", "create: collection to index")
 		field := fs.String("field", "", "create: dotted JSON field path, e.g. address.city")
@@ -146,7 +150,7 @@ func main() {
 
 	case "scan":
 		fs := flag.NewFlagSet("scan", flag.ExitOnError)
-		addr := fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
+		addr := addrFlag(fs)
 		var a scanArgs
 		fs.Uint64Var(&a.start, "start", 0, "First key of the range")
 		fs.Uint64Var(&a.end, "end", ^uint64(0), "Last key of the range (inclusive)")
