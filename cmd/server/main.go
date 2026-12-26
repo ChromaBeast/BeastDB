@@ -137,6 +137,9 @@ func main() {
 			log.Printf("🔐 gRPC service protected with Bearer token authentication.")
 		}
 	}
+	if msg := plaintextTokenWarning(grpcBind, *tlsCert, *tlsKey, *apiToken, len(tokenStore.List())); msg != "" {
+		log.Println(msg)
+	}
 
 	grpcServer := api.NewGRPCServer(engine, grpcOpts...)
 	ctx, cancel := context.WithCancel(context.Background())

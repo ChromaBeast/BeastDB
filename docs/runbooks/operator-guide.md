@@ -54,6 +54,7 @@ beastdb \
 ```
 
 - When `-tls-ca` is provided on the leader, mutual TLS (mTLS) is enforced: connecting followers and gRPC clients must present valid certificates signed by the configured CA.
+- The server still starts without `-tls-cert` and `-tls-key`, but if it has an API token (`--api-token` or a stored one) and gRPC listens on a non-loopback address, it logs a startup warning that tokens travel in clear text.
 
 ---
 
