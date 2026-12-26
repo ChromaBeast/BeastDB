@@ -39,7 +39,11 @@ func Files(dir string) ([]string, error) {
 	if !m.Encrypted {
 		return []string{"data.bin", "manifest.json"}, nil
 	}
-	if _, err := os.Stat(filepath.Join(dir, KeyringName)); err != nil {
+	st, err := os.Stat(filepath.Join(dir, KeyringName))
+	if err == nil && !st.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", KeyringName)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("encrypted backup cannot be restored without its keyring: %w", err)
 	}
 	return []string{"data.bin", KeyringName, "manifest.json"}, nil
@@ -61,13 +65,15 @@ func (d DirDestination) Put(ctx context.Context, id, bundleDir string) error {
 	if err := os.MkdirAll(d.Path, 0o750); err != nil {
 		return err
 	}
+	final := filepath.Join(d.Path, id)
+	// Already copied, so the source is not needed. A copy lacking the keyring it
+	// needs is not complete and is replaced below.
+	if _, err := Files(final); err == nil {
+		return nil
+	}
 	files, err := Files(bundleDir)
 	if err != nil {
 		return err
-	}
-	final := filepath.Join(d.Path, id)
-	if _, err := os.Stat(filepath.Join(final, "manifest.json")); err == nil {
-		return nil // already copied
 	}
 	stage := final + ".partial"
 	_ = os.RemoveAll(stage)
@@ -148,6 +154,10 @@ const maxHookOutput = 2048
 func (e ExecDestination) Put(ctx context.Context, id, bundleDir string) error {
 	if !ValidID(id) {
 		return ErrNotFound
+	}
+	// The hook ships the whole directory; refuse a bundle it could not restore.
+	if _, err := Files(bundleDir); err != nil {
+		return err
 	}
 	timeout := e.Timeout
 	if timeout <= 0 {
