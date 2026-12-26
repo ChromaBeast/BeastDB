@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -24,8 +25,13 @@ type tlsOptions struct {
 // connTLS holds the TLS flags of the command being run.
 var connTLS tlsOptions
 
+const defaultTimeout = 10 * time.Second
+
+// connTimeout holds --timeout: the bound on connecting and on each call.
+var connTimeout = defaultTimeout
+
 // addrFlag registers the flags every command that talks to a server takes:
-// --addr, plus the TLS flags, named as in beastbench. Their defaults come from
+// --addr and --timeout, plus the TLS flags, named as in beastbench. Their defaults come from
 // the same environment variables the server reads.
 func addrFlag(fs *flag.FlagSet) *string {
 	fs.BoolVar(&connTLS.enabled, "tls", false, "Use TLS, trusting the system's certificate authorities")
@@ -33,6 +39,7 @@ func addrFlag(fs *flag.FlagSet) *string {
 	fs.StringVar(&connTLS.cert, "tls-cert", os.Getenv("BEASTDB_TLS_CERT"), "Client certificate for mutual TLS (PEM)")
 	fs.StringVar(&connTLS.key, "tls-key", os.Getenv("BEASTDB_TLS_KEY"), "Client private key for mutual TLS (PEM)")
 	fs.StringVar(&connTLS.tlsServerName, "tls-server-name", "", "Name to expect in the server's certificate, if it differs from --addr")
+	fs.DurationVar(&connTimeout, "timeout", defaultTimeout, "Limit on connecting and on each call (scan, export: on each record)")
 	return fs.String("addr", "127.0.0.1:50051", "BeastDB gRPC address")
 }
 

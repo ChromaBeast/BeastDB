@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -41,8 +40,6 @@ func runImport(addr, filePath string, isSeed bool) error {
 
 	t0 := time.Now()
 	partitionCounts := make(map[uint8]int)
-	ctx := context.Background()
-
 	const batchSize = 100
 	for i := 0; i < len(items); i += batchSize {
 		end := i + batchSize
@@ -61,7 +58,9 @@ func runImport(addr, filePath string, isSeed bool) error {
 			partitionCounts[p]++
 		}
 
+		ctx, cancel := callContext()
 		resp, err := client.Service().BatchWrite(ctx, &beastv1.BatchWriteRequest{Operations: ops})
+		cancel()
 		if err != nil {
 			return fmt.Errorf("failed to batch write at offset %d: %w", i, err)
 		}

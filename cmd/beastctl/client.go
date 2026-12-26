@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	beastv1 "github.com/ChromaBeast/beastdb/api/proto"
 	"github.com/ChromaBeast/beastdb/internal/api"
@@ -43,7 +42,7 @@ func Dial(addr string) (*Client, error) {
 
 // DialWithToken creates a new client connection to BeastDB with explicit token.
 func DialWithToken(addr, token string) (*Client, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), connTimeout)
 	defer cancel()
 
 	creds, err := connTLS.credentials()

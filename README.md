@@ -81,6 +81,9 @@ beastctl index create --name by-age --collection users --field age --type int
 beastctl scan --index by-age --gte 21 --lte 30 --limit 50    # Filtered scan through the index
 beastctl get     --key 72057594037927936                       # Point read by 64-bit key
 beastctl put     --key 72057594037927936 --value '{"name":"x"}' # Write a record
+beastctl put     --key 72057594037927936 --value-file -        # Value from stdin (or a file path); or --value-base64
+beastctl get     --key 72057594037927936 --value-only          # Just the raw value bytes
+beastctl delete  --key 72057594037927936                       # Delete an existing record
 ```
 
 gRPC commands that connect to a server read `BEASTDB_API_TOKEN`; `--tls-ca`, `--tls-cert` and `--tls-key` default from `BEASTDB_TLS_CA`, `BEASTDB_TLS_CERT` and `BEASTDB_TLS_KEY`. For a server running with TLS, add `--tls-ca ca.pem` (or `--tls` if its certificate is signed by a public authority), and `--tls-cert`/`--tls-key` when it requires client certificates:
@@ -88,6 +91,19 @@ gRPC commands that connect to a server read `BEASTDB_API_TOKEN`; `--tls-ca`, `--
 ```bash
 beastctl ping --addr db.example.com:50051 --tls-ca ca.pem
 ```
+
+For scripts:
+
+- `put` takes exactly one of `--value`, `--value-file` (`-` for stdin) or `--value-base64`. An empty value is allowed.
+- `--timeout` (default `10s`) bounds connecting and each call. For `scan` and `export` it bounds the wait for each record, not the whole stream. `rejoin` does not take it.
+- `get`, `put`, `delete`, `scan`, `ping`, `collections list` and `index list` take `--json`. Keys are strings, because 64-bit values do not fit a JSON number safely. A value is in `value` when it is valid UTF-8 and in `value_base64` otherwise. `scan --json` writes one object per line.
+- Errors go to stderr. The exit status is:
+
+| Status | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Any other error |
+| `2` | `get` or `delete` of a key that does not exist |
 
 ---
 
