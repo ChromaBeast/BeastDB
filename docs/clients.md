@@ -36,6 +36,12 @@ stream, err := client.Watch(ctx, &beastv1.WatchRequest{StartKey: 1, EndKey: 100}
 if err != nil {
 	log.Fatal(err)
 }
+// The first event is empty: the subscription is now active.
+if _, err := stream.Recv(); err != nil {
+	log.Fatal(err)
+}
+// Read the current state now, for example with Scan, so that nothing is missed.
+// Then apply each later change on top of it.
 for {
 	event, err := stream.Recv()
 	if err != nil {

@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"net"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	beastv1 "github.com/ChromaBeast/beastdb/api/proto"
@@ -21,7 +21,8 @@ type GRPCServer struct {
 	// stopping is cancelled by GracefulStop to end open watches.
 	stopping     context.Context
 	beginStop    context.CancelFunc
-	servedWatch  atomic.Bool
+	watchGate    sync.Mutex // orders watch admission against GracefulStop
+	servedWatch  bool       // guarded by watchGate
 	drainTimeout time.Duration
 }
 
@@ -47,8 +48,11 @@ func (s *GRPCServer) Serve(lis net.Listener) error {
 // from draining, so a server that has served a Watch is stopped hard if it has
 // not drained within watchDrainTimeout.
 func (s *GRPCServer) GracefulStop() {
+	s.watchGate.Lock()
 	s.beginStop()
-	if s.servedWatch.Load() {
+	served := s.servedWatch
+	s.watchGate.Unlock()
+	if served {
 		t := time.AfterFunc(s.drainTimeout, s.grpcServer.Stop)
 		defer t.Stop()
 	}
@@ -244,4 +248,16 @@ func conditionFromProto(c *beastv1.Condition) (Condition, error) {
 	default:
 		return Condition{}, status.Errorf(codes.InvalidArgument, "unsupported condition kind: %v", c.Kind)
 	}
+}
+
+// admitWatch records that a watch is being served, or refuses it because the
+// server is stopping. A watch admitted here is one GracefulStop knows about.
+func (s *GRPCServer) admitWatch() bool {
+	s.watchGate.Lock()
+	defer s.watchGate.Unlock()
+	if s.stopping.Err() != nil {
+		return false
+	}
+	s.servedWatch = true
+	return true
 }

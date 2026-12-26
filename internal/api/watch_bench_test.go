@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -52,6 +53,10 @@ func BenchmarkWriteWithWatcher(b *testing.B) {
 		defer close(done)
 		for {
 			if _, err := w.Next(context.Background()); err != nil {
+				// An overflow would leave the rest of the run unwatched.
+				if errors.Is(err, ErrWatchOverflow) {
+					b.Error(err)
+				}
 				return
 			}
 		}
@@ -73,6 +78,7 @@ func BenchmarkWriteWithWatcher(b *testing.B) {
 // the write path when nobody watches, including after a watcher has left.
 func TestPublishWithNoWatcherDoesNotAllocate(t *testing.T) {
 	e, _, _ := stageEngine(t)
+	defer e.Close()
 	records := []stagedRecord{{opType: wal.OpPut, one: stagedOp{key: 1, value: []byte("v")}}}
 	check := func() {
 		t.Helper()

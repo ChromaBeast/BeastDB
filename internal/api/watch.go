@@ -121,6 +121,8 @@ func (w *Watcher) Next(ctx context.Context) (*ChangeSet, error) {
 		if !ok {
 			return nil, w.err
 		}
+		// The publisher may still count this set for an instant, so the byte
+		// limit errs towards dropping a watcher that is already at it.
 		w.queued.Add(-set.size)
 		return set, nil
 	}

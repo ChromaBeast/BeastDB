@@ -245,6 +245,7 @@ func TestWatchEmitsNothingForRejectedWrites(t *testing.T) {
 
 func TestWatchShowsNothingBeforeSyncAndNothingAfterFailedSync(t *testing.T) {
 	e, _, _ := stageEngine(t)
+	defer e.Close()
 	w, err := e.Watch(0, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -353,6 +354,7 @@ func TestSlowWatcherIsDisconnectedWhileWritesContinue(t *testing.T) {
 
 func TestWatcherByteLimit(t *testing.T) {
 	e, _, _ := stageEngine(t)
+	defer e.Close()
 	e.watch.maxBytes = 1000
 	w, err := e.Watch(0, 0)
 	if err != nil {
@@ -428,6 +430,7 @@ func TestGracefulStopDoesNotHangOnStalledWatch(t *testing.T) {
 
 func TestEngineCloseEndsWatchers(t *testing.T) {
 	e, _, _ := stageEngine(t)
+	defer e.Close()
 	w, err := e.Watch(0, 0)
 	if err != nil {
 		t.Fatal(err)

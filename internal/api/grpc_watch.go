@@ -20,7 +20,9 @@ func (s *GRPCServer) Watch(req *beastv1.WatchRequest, stream grpc.ServerStreamin
 	if req.EndKey != 0 && req.StartKey > req.EndKey {
 		return status.Error(codes.InvalidArgument, "start_key is greater than end_key")
 	}
-	s.servedWatch.Store(true)
+	if !s.admitWatch() {
+		return status.Error(codes.Unavailable, "server is shutting down")
+	}
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
 	defer context.AfterFunc(s.stopping, cancel)()
