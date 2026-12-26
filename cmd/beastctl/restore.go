@@ -14,6 +14,7 @@ import (
 	"github.com/ChromaBeast/beastdb/internal/archive"
 	"github.com/ChromaBeast/beastdb/internal/crypt"
 	"github.com/ChromaBeast/beastdb/internal/storage"
+	"github.com/ChromaBeast/beastdb/internal/wal"
 )
 
 // RestoreResult captures recovery timing and metadata from a restore drill.
@@ -117,6 +118,9 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 	if err := os.Rename(newDB, destDB); err != nil {
 		return nil, errors.Join(fmt.Errorf("replace destDB: %w", err), putBack())
 	}
+	if err := wal.SyncDir(destDir); err != nil {
+		return nil, fmt.Errorf("make the restored database durable: %w", err)
+	}
 
 	// The archived generation goes too: the engine falls back to it for its LSN.
 	for _, p := range []string{destWAL, destWAL + ".bak"} {
@@ -149,6 +153,9 @@ func restoreInto(backupDir, destDir string, force bool, keyFile string, rf rollF
 	if reached != nil {
 		if err := os.Rename(newWAL, destWAL); err != nil {
 			return nil, err
+		}
+		if err := wal.SyncDir(destDir); err != nil {
+			return nil, fmt.Errorf("make the restored log durable: %w", err)
 		}
 	}
 

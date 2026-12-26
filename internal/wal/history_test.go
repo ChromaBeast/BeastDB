@@ -27,8 +27,13 @@ func TestForgetArchiveHistoryReportsUnsyncedRemoval(t *testing.T) {
 	if err := ForgetArchiveHistory(dir); err == nil {
 		t.Fatal("success although the directory could not be synced")
 	}
-	// Still failing on a retry, when the marker may already be gone.
-	_ = os.Remove(filepath.Join(root, ArchiveCurrentName))
+	if _, err := os.Stat(filepath.Join(root, ArchiveCurrentName)); err != nil {
+		t.Fatalf("marker not put back after the unsynced removal: %v", err)
+	}
+	// Still failing on a retry, when the marker is already gone.
+	if err := os.Remove(filepath.Join(root, ArchiveCurrentName)); err != nil {
+		t.Fatal(err)
+	}
 	if err := ForgetArchiveHistory(dir); err == nil {
 		t.Fatal("a retry reported success without syncing")
 	}

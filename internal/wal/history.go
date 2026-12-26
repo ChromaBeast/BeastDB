@@ -37,7 +37,7 @@ func SuspendArchiveHistory(dataDir string) (putBack func() error, err error) {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		// An earlier attempt may have removed it without syncing.
-		return keep, syncArchiveDir(dir)
+		return keep, SyncDir(dir)
 	case err != nil:
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func SuspendArchiveHistory(dataDir string) (putBack func() error, err error) {
 		return nil
 	}
 	// The removal must be durable before the new log is.
-	if err := syncArchiveDir(dir); err != nil {
+	if err := SyncDir(dir); err != nil {
 		return nil, errors.Join(err, putBack())
 	}
 	return putBack, nil
@@ -78,13 +78,13 @@ func writeMarker(path string, content []byte) error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return syncArchiveDir(filepath.Dir(path))
+	return SyncDir(filepath.Dir(path))
 }
 
-// syncArchiveDir makes changes to dir's entries durable; a missing dir has none.
+// SyncDir makes changes to dir's entries durable; a missing dir has none.
 // Windows cannot fsync a directory, so nothing is done there (elsewhere in this
 // repository directory syncs are best effort for the same reason).
-func syncArchiveDir(dir string) error {
+func SyncDir(dir string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}

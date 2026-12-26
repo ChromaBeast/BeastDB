@@ -3,6 +3,8 @@ package archive
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +30,9 @@ func TestLiveLogChangedDuringRestore(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.HasPrefix(name, "log ") {
+				t.Skip("Windows does not let an open log be replaced, which is itself the protection")
+			}
 			dir := t.TempDir()
 			e, a := open(t, dir, true)
 			fill(t, e, 3, true)
@@ -44,7 +49,9 @@ func TestLiveLogChangedDuringRestore(t *testing.T) {
 			if err == nil {
 				t.Fatalf("restore succeeded after the source changed: %+v", r)
 			}
-			t.Log(err)
+			if !strings.Contains(err.Error(), "changed while it was being read") {
+				t.Fatalf("failed for another reason: %v", err)
+			}
 		})
 	}
 }

@@ -86,7 +86,7 @@ beastctl restore --backup /mnt/share/beastdb/bk-20261225-020000 --new-dir /var/l
 ```
 
 - Leave out `--to` to go to the end of the archive, or use `--to-lsn` for an exact record.
-- If the source server's disk is readable, use its own `<data-dir>/wal-archive` and add `--wal <data-dir>/beast.wal`, which holds the changes not archived yet. It only reads them. If the source server restarts, checkpoints or replaces its log while it is being read, the restore fails; run it again.
+- If the source server's disk is readable, use its own `<data-dir>/wal-archive` and add `--wal <data-dir>/beast.wal`, which holds the changes not archived yet. It only reads them. If the source server checkpoints or replaces its log while it is being read, the restore fails; run it again.
 - `--wal` is accepted only for a file named `beast.wal` with a `wal-archive/current` beside it that names the backup's `wal_history`. When copying the log off a failing host, copy that file with it, keeping the layout: `<dir>/beast.wal` and `<dir>/wal-archive/current`. Never write or edit `current` yourself; it is the only evidence that the log belongs to the backup.
 - On Windows, stop the source server before using `--wal`: an open log file cannot be renamed there, so the server's checkpoint could fail while the restore reads it.
 - If `--wal` is refused:
