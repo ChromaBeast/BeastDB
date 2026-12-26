@@ -24,7 +24,7 @@ Keys are unsigned 64-bit integers and values are bytes. Guarantees and limits ar
 - A server started with `-tls-cert` and `-tls-key` accepts TLS 1.3 only. With `-tls-ca` it also requires a client certificate.
 - Without TLS the token travels in clear text. Use plaintext only on loopback or a private network you trust.
 
-The examples below connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set.
+The examples below connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set. Each is followed by the change needed for TLS. A server started with `-tls-ca` also needs the client's certificate and key, `client.pem` and `client.key` below.
 
 ## Go
 
@@ -70,7 +70,37 @@ func main() {
 }
 ```
 
-For TLS, replace the insecure credentials with `credentials.NewClientTLSFromFile("ca.pem", "")` from `google.golang.org/grpc/credentials`.
+For TLS, add `"google.golang.org/grpc/credentials"` to the imports and replace the insecure credentials:
+
+```go
+creds, err := credentials.NewClientTLSFromFile("ca.pem", "")
+if err != nil {
+	log.Fatal(err)
+}
+conn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(creds))
+```
+
+For mutual TLS, build `creds` from a `tls.Config` instead (`crypto/tls`, `crypto/x509`, `os`):
+
+```go
+pair, err := tls.LoadX509KeyPair("client.pem", "client.key")
+if err != nil {
+	log.Fatal(err)
+}
+ca, err := os.ReadFile("ca.pem")
+if err != nil {
+	log.Fatal(err)
+}
+roots := x509.NewCertPool()
+if !roots.AppendCertsFromPEM(ca) {
+	log.Fatal("no certificates in ca.pem")
+}
+creds := credentials.NewTLS(&tls.Config{
+	MinVersion:   tls.VersionTLS13,
+	RootCAs:      roots,
+	Certificates: []tls.Certificate{pair},
+})
+```
 
 ## Python
 
@@ -107,7 +137,22 @@ with grpc.insecure_channel("localhost:50051") as channel:
         print(record.key, record.value)
 ```
 
-For TLS, use `grpc.secure_channel(address, grpc.ssl_channel_credentials(open("ca.pem", "rb").read()))`.
+For TLS, open the channel like this instead:
+
+```python
+def read(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+credentials = grpc.ssl_channel_credentials(
+    root_certificates=read("ca.pem"),
+    # Only for mutual TLS:
+    private_key=read("client.key"),
+    certificate_chain=read("client.pem"),
+)
+channel = grpc.secure_channel("localhost:50051", credentials)
+```
 
 ## Node.js
 
@@ -142,4 +187,15 @@ client.Put({ key: '42', value: Buffer.from('from Node.js') }, metadata, (putErro
 });
 ```
 
-For TLS, use `grpc.credentials.createSsl(require('fs').readFileSync('ca.pem'))`.
+For TLS, create the client with these credentials instead:
+
+```javascript
+const fs = require('fs');
+const credentials = grpc.credentials.createSsl(
+  fs.readFileSync('ca.pem'),
+  // Only for mutual TLS:
+  fs.readFileSync('client.key'),
+  fs.readFileSync('client.pem'),
+);
+const client = new BeastDBService('localhost:50051', credentials);
+```

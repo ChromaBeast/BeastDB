@@ -35,7 +35,7 @@ func printUsage() {
 	fmt.Println("  delete             Tombstone/delete a record by its 64-bit key")
 	fmt.Println("  version            Show beastctl version")
 	fmt.Println()
-	fmt.Println("Commands that connect to a server take --addr, --tls, --tls-ca, --tls-cert,")
+	fmt.Println("gRPC commands that connect to BeastDB take --addr, --tls, --tls-ca, --tls-cert,")
 	fmt.Println("--tls-key and --tls-server-name, and read BEASTDB_API_TOKEN.")
 	fmt.Println()
 	fmt.Println("Examples:")

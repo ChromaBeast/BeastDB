@@ -83,7 +83,7 @@ beastctl get     --key 72057594037927936                       # Point read by 6
 beastctl put     --key 72057594037927936 --value '{"name":"x"}' # Write a record
 ```
 
-Commands that connect to a server read `BEASTDB_API_TOKEN`. For a server running with TLS, add `--tls-ca ca.pem` (or `--tls` if its certificate is signed by a public authority), and `--tls-cert`/`--tls-key` when it requires client certificates:
+gRPC commands that connect to a server read `BEASTDB_API_TOKEN`; `--tls-ca`, `--tls-cert` and `--tls-key` default from `BEASTDB_TLS_CA`, `BEASTDB_TLS_CERT` and `BEASTDB_TLS_KEY`. For a server running with TLS, add `--tls-ca ca.pem` (or `--tls` if its certificate is signed by a public authority), and `--tls-cert`/`--tls-key` when it requires client certificates:
 
 ```bash
 beastctl ping --addr db.example.com:50051 --tls-ca ca.pem
