@@ -33,7 +33,8 @@ type writeReq struct {
 //  2. Sync: ONE fsync for the whole group, with no engine lock held, so
 //     readers carry on during the slow part.
 //  3. Apply: under the exclusive lock, change the pages and indexes and notify
-//     the replication observer in LSN order. Then acknowledge the writers.
+//     the replication observer in LSN order. Then, with that lock released,
+//     publish the changes to watchers (watch.go) and acknowledge the writers.
 //
 // Readers and the observer never see a write before it is durable, because
 // memory changes only after the fsync. Between steps 1 and 3 the log is ahead
@@ -154,7 +155,8 @@ func (e *Engine) runBatch(batch []*writeReq) {
 		if e.syncHook != nil {
 			e.syncHook()
 		}
-		e.applyGroup(batch, syncErr)
+		applied := e.applyGroup(batch, syncErr)
+		e.publish(e.staging.records[:applied])
 	}
 	clear(e.staging.records) // do not pin the written values
 	e.staging = stageState{records: e.staging.records[:0]}
@@ -194,9 +196,10 @@ func (e *Engine) stageGroup(batch []*writeReq) {
 	}
 }
 
-// applyGroup applies the staged records once they are durable. Caller holds
+// applyGroup applies the staged records once they are durable, and returns how
+// many of them (from the start, in LSN order) were applied. Caller holds
 // commitMu.
-func (e *Engine) applyGroup(batch []*writeReq, syncErr error) {
+func (e *Engine) applyGroup(batch []*writeReq, syncErr error) (applied int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if syncErr != nil {
@@ -209,6 +212,8 @@ func (e *Engine) applyGroup(batch []*writeReq, syncErr error) {
 			if e.failed == nil {
 				if err := e.applyStaged(&e.staging.records[i]); err != nil {
 					_ = e.halt(err)
+				} else {
+					applied++
 				}
 			}
 			if e.failed != nil {
@@ -220,4 +225,5 @@ func (e *Engine) applyGroup(batch []*writeReq, syncErr error) {
 	if e.staging.err != nil {
 		_ = e.halt(e.staging.err)
 	}
+	return applied
 }

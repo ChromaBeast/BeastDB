@@ -12,6 +12,7 @@ import (
 // Close flushes all dirty pages to physical disk and releases file handles.
 func (e *Engine) Close() error {
 	e.stopCommitter() // drain queued writes before tearing down files
+	e.watch.close()   // after the last group has published
 	e.stopIndexBuilds()
 	e.imageMu.Lock() // wait for a snapshot copy of the data file
 	defer e.imageMu.Unlock()

@@ -38,6 +38,7 @@ type Engine struct {
 	snapshotHook func()     // tests only; see CreateSnapshot
 	syncHook     func()     // tests only; runs between a group's fsync and its apply
 	cq           committer  // group-commit queue (engine_commit.go)
+	watch        watchHub   // change feed subscribers (watch.go)
 
 	lastCkptLSN  atomic.Uint64 // LSN at the last successful checkpoint (metrics)
 	lastCkptUnix atomic.Int64  // unix seconds of the last successful checkpoint
