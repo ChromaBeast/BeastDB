@@ -26,7 +26,71 @@ Keys are unsigned 64-bit integers and values are bytes. Guarantees and limits ar
 
 The examples below connect in plaintext to a local server, and send a token if `BEASTDB_API_TOKEN` is set. Each is followed by the change needed for TLS. A server started with `-tls-ca` also needs the client's certificate and key, `client.pem` and `client.key` below.
 
-## Go
+## Official Go client
+
+`github.com/ChromaBeast/beastdb/client` wraps the gRPC API. Connections use TLS 1.3 by default. Pass `client.WithInsecure()` for a plaintext server.
+
+```go
+c, err := client.Dial("db.example.com:50051",
+	client.WithCAFile("ca.pem"), // and WithClientCertificate for mutual TLS
+	client.WithToken(os.Getenv("BEASTDB_API_TOKEN")))
+if err != nil {
+	return err
+}
+defer c.Close()
+
+if err := c.PutIf(ctx, 42, []byte("hello"), client.IfAbsent()); err != nil &&
+	!errors.Is(err, client.ErrPreconditionFailed) {
+	return err
+}
+value, err := c.Get(ctx, 42) // errors.Is(err, client.ErrNotFound) if missing
+
+for rec, err := range c.Scan(ctx, client.ScanOptions{Start: 1, End: 100, Limit: 10}) {
+	if err != nil {
+		return err
+	}
+	fmt.Println(rec.Key, string(rec.Value))
+}
+```
+
+`Dial` does not contact the server, so connection and token errors come from the first call.
+
+### String IDs
+
+`c.Named("users")` stores documents by string ID in an existing collection, with `Create`, `Put`, `Update`, `Get`, `Delete` and `List`.
+
+- The key is `prefix<<56` plus 56 bits of SHA-256(id). If two IDs share a key, the second gets `client.ErrCollision` and nothing is overwritten.
+- `List` returns documents in hash order, not ID order.
+- The stored record is a JSON envelope: `{"id":"u1","value":{"age":30}}`, or `{"id":"u1","data":"<base64>"}` for a value that is not JSON. Whitespace around a JSON value is dropped.
+- Secondary indexes see the envelope. To index the `age` field, create the index on `value.age`. Non-JSON values cannot be indexed.
+
+```go
+if _, err := c.CreateCollection(ctx, "users"); err != nil && !errors.Is(err, client.ErrAlreadyExists) {
+	return err
+}
+users := c.Named("users")
+if err := users.Create(ctx, "u1", []byte(`{"age":30}`)); err != nil {
+	return err
+}
+err = c.CreateIndex(ctx, client.IndexSpec{Name: "users_age", Collection: "users", Field: "value.age", Type: client.IntIndex})
+// The index builds in the background; queries return client.ErrIndexBuilding until it is ready.
+for doc, err := range users.List(ctx, client.ListOptions{Filter: client.AtLeast("users_age", client.Int(18))}) {
+	// ...
+}
+```
+
+### Testing your application
+
+`client/clienttest` runs a real server in process on a temporary directory and shuts it down when the test ends:
+
+```go
+func TestSomething(t *testing.T) {
+	c := clienttest.New(t)
+	// use c
+}
+```
+
+## Go without the client package
 
 ```go
 package main
