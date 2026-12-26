@@ -26,6 +26,7 @@ func TestSetReadOnlyFencesConcurrentWriters(t *testing.T) {
 		wg             sync.WaitGroup
 		stop           atomic.Bool
 		ackCount       atomic.Int64
+		refusedCount   atomic.Int64
 		acked, refused [writers][]uint64
 	)
 	for w := range writers {
@@ -40,6 +41,7 @@ func TestSetReadOnlyFencesConcurrentWriters(t *testing.T) {
 					ackCount.Add(1)
 				case errors.Is(err, ErrReadOnlyReplica):
 					refused[w] = append(refused[w], key)
+					refusedCount.Add(1)
 					time.Sleep(time.Millisecond)
 				default:
 					t.Errorf("write %d: %v", key, err)
@@ -57,7 +59,15 @@ func TestSetReadOnlyFencesConcurrentWriters(t *testing.T) {
 		}
 		e.SetReadOnly(true)
 		fenced := e.CurrentLSN()
-		time.Sleep(20 * time.Millisecond) // let the queue drain
+		// Keep the fence up until every writer could have been refused, so the
+		// queue has drained and later writes have been tried against it.
+		deadline := time.Now().Add(10 * time.Second)
+		for target := refusedCount.Load() + writers; refusedCount.Load() < target && !t.Failed(); {
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: no refused writes while read-only", round)
+			}
+			time.Sleep(100 * time.Microsecond)
+		}
 		if got := e.CurrentLSN(); got != fenced {
 			t.Fatalf("round %d: WAL grew from LSN %d to %d after SetReadOnly(true) returned", round, fenced, got)
 		}
